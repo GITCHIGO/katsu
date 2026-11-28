@@ -283,9 +283,11 @@ def test_export_bars_laatste_14_dagen(tmp_path):
     b = pd.DataFrame({"open": 1.1, "high": 1.1002, "low": 1.0999, "close": 1.1001, "tickvol": 10, "spread": 2}, index=idx)
     b.to_pickle(src / "EURUSD_M15_live.pkl")
     (src / "kapot_M15_live.pkl").write_text("geen pickle")              # wordt overgeslagen, geen fout
-    assert export_bars(str(src), str(dst), NOW) == ["bars/EURUSD_M15.csv"]
+    assert export_bars(str(src), str(dst), NOW, days=14) == ["bars/EURUSD_M15.csv"]
     back = pd.read_csv(dst / "EURUSD_M15.csv", index_col=0, parse_dates=True)
     assert back.index.min() == pd.Timestamp("2026-10-22 23:45")             # 5 nov 23:45 − 14 dagen
     assert back.index.max() == idx.max() and len(back) == 14 * 96 + 1
     assert back["close"].iloc[0] == pytest.approx(1.1001)
     assert export_bars(str(tmp_path / "bestaat-niet"), str(dst), NOW) == []
+    export_bars(str(src), str(dst), NOW)                                    # standaard 60 dagen: hier alles (36 dagen)
+    assert len(pd.read_csv(dst / "EURUSD_M15.csv")) == len(idx)

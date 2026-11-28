@@ -100,7 +100,8 @@ def _git(repo, *args, check=True):
     return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=check)
 
 
-BARS_DAGEN = 14          # M15-candles van de laatste 14 dagen mee (besluit Gitchi 6 nov 2026): controle nakijken
+BARS_DAGEN = 60          # M15-candles van de laatste 60 dagen mee (6 nov 2026: 14; 28 nov 2026: 60, zodat de hele
+                         # demo sinds 28 okt nagerekend kan worden — wens Gitchi)
 
 
 def export_bars(src_dir: str, dst_dir: str, now: float, days: int = BARS_DAGEN) -> list[str]:
