@@ -129,3 +129,11 @@ Daarna KATSU herstarten. Open orders en trades blijven bij MT5 staan (met SL en 
 6. **Toegang voor Claude:** geef de Claude-app op GitHub toegang tot `katsu-data` (github.com → Settings →
    Applications → Claude → Configure → Repository access → `katsu-data` toevoegen). Daarna zet Claude de dagelijkse
    en wekelijkse review klaar.
+
+## 12. Terugvallen als een update misloopt
+Voor elke update maakt `update.ps1` een kopie van de toestand in `C:\katsu\backup\<datum>`.
+Loopt er na een update iets mis, zet dan de laatste stabiele code terug (back-up-tak `stabiel-2026-11-29`):
+```
+irm https://raw.githubusercontent.com/GITCHIGO/katsu/main/deploy/terugval.ps1 | iex
+```
+Orders, logboek en `config.toml` blijven onaangeroerd. Voer daarna geen update meer uit tot Claude het probleem oploste.
