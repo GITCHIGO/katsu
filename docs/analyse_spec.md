@@ -25,6 +25,12 @@ Rekent op de MT5-candles (M15, servertijd; dezelfde motor als de backtest, `kats
 elke setup (2010–2019 + oneven maanden 2020–2024, en 2025 – 9 okt 2026 apart). Even maanden 2020–2024 **niet**.
 Bestand `katsu-data/historiek/<setup>.csv`. Zo kan het brein elk patroon aan 15 jaar data toetsen.
 
+**Inhalen vanaf de start (wens Gitchi 29 nov 2026):** bij de eerste run rekent de analyse alles na **sinds de start
+van KATSU Live (21 okt 2026)**: alle echte trades sinds 28 okt, alle geannuleerde en geblokkeerde signalen, en ook de
+signalen uit de logweek (21–28 okt) als schaduwtrades. De runner heeft 24 maanden M15-candles in het geheugen, dus
+dat kan volledig. Daarna wordt elk nieuw signaal en elke trade **automatisch meegenomen** (elk uur), zonder einde.
+De eerste weekrapportage na de bouw gaat dus meteen over de hele periode sinds de start.
+
 ## 2. Het brein — de agent (geplande taak, elke zondag 10:10 bij de weekreview)
 Leest `analyse.json`, de historiek en de vooruit-test, en zoekt patronen:
 - **TP-zone**: bij welk R-niveau ligt de hoogste verwachte winst als vaste TP ("gouden zone")?
