@@ -61,6 +61,8 @@ class Runner:
         self.last_scan_done: pd.Timestamp | None = None
         self.control: dict = {}
         self.control_time: pd.Timestamp | None = None
+        self.analyse_time: pd.Timestamp | None = None     # KATSU Analyse (alleen lezen, apart draadje)
+        self.analyse_busy = False
         self.errors: list = []
         self.summary_day: str | None = None
         self.started: pd.Timestamp | None = None
@@ -143,6 +145,39 @@ class Runner:
         import json
         with open(self.p["control"], "w", encoding="utf-8") as fh:
             json.dump(self.control, fh, ensure_ascii=False, default=str, indent=1)
+
+    # ------------------------------------------------------------ KATSU Analyse (docs/analyse_spec.md)
+    def start_analyse(self, now, background=True):
+        """Elk uur: de ogen rekenen op een KOPIE van de orders, in een apart draadje.
+        Kan KATSU nooit stoppen of vertragen: elke fout wordt alleen gelogd (geen Discord), orders blijven onaangeroerd."""
+        self.analyse_time = now
+        if self.analyse_busy or not self.bars:
+            return
+        try:
+            orders = [asdict(o) for o in self.mgr.orders.values()]
+            bars = dict(self.bars)                          # de scan vervangt self.bars, wijzigt de frames niet
+        except Exception as ex:
+            self.note("info", f"analyse overgeslagen: {ex!r}"[:300], discord=False, now=now)
+            return
+        self.analyse_busy = True
+
+        def work():
+            try:
+                from katsu import analyse as AN
+                hist = AN.load_historiek(AN.HISTORIEK)
+                res = AN.build(orders, bars, {m: INS[m] for m in bars if m in INS}, now, hist)
+                AN.write(res, self.p["analyse"])
+            except Exception as ex:
+                try:
+                    self.note("info", f"analyse mislukt (KATSU draait gewoon door): {ex!r}"[:300], discord=False, now=now)
+                except Exception:
+                    pass
+            finally:
+                self.analyse_busy = False
+        if background:
+            threading.Thread(target=work, name="katsu-analyse", daemon=True).start()
+        else:
+            work()
 
     # ------------------------------------------------------------ dagoverzicht
     def daily_summary(self):
@@ -276,6 +311,11 @@ class Runner:
                 self.do_scan(now)
             if self.control_time is None or now - self.control_time >= pd.Timedelta(hours=1):
                 self.do_control(now)
+            if self.analyse_time is None or now - self.analyse_time >= pd.Timedelta(hours=1):
+                try:                                       # analyse mag de ronde nooit onderbreken
+                    self.start_analyse(now)
+                except Exception:
+                    self.analyse_time = now
             self.next_scan = next_scan_time(now)
         self.mgr.step(now)
         self.flush_events()
@@ -312,7 +352,7 @@ def _write_json(path, obj):
 def serve(runner: Runner):
     from werkzeug.serving import make_server
     app = make_app(runner.snap, runner.cfg.dash_password, runner.cfg.dash_secret, runner.log,
-                   agent={"vragen": runner.p["vragen"], "repo": runner.cfg.agent_repo})
+                   agent={"vragen": runner.p["vragen"], "repo": runner.cfg.agent_repo}, analyse_path=runner.p["analyse"])
     srv = make_server(runner.cfg.host, runner.cfg.port, app, threaded=True)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()

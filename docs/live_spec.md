@@ -116,3 +116,8 @@ Werkt op gsm (onderbalk met 4 tabs) en desktop.
 - §3: SL met minimumspread; AMD sluit 23:55; max. duur in weekend → vrijdag 23:50; marktbare limiet → marktorder.
 - §5: dashboard via http op poort 8080 met de beveiliging hierboven; stijl B.
 - §5: definitie van "gelijk" en "overeenkomst" vastgelegd.
+
+## Tab Analyse (29 nov 2026, docs/analyse_spec.md)
+Zesde tab: per setup de grafiek "% trades dat dit R-niveau haalde vóór de SL" (live echt, schaduw, historiek), een
+wat-als-tabel (vaste TP, SL 10 % verder) en de metingen per trade. Leest alleen `C:\katsu\data\analyse.json`, die de
+runner elk uur in een apart draadje schrijft. Verandert niets aan de strategie.

@@ -61,14 +61,14 @@ def thread(vragen_path: str, antwoorden_path: str) -> list[dict]:
     return sorted(out, key=lambda x: (x.get("tijd") or ""))
 
 
-def logbooks(repo_dir: str, limit: int = 30) -> list[dict]:
+def logbooks(repo_dir: str, limit: int = 30, kinds=("dag", "week", "analyse")) -> list[dict]:
     folder = os.path.join(repo_dir, "logboek")
     if not os.path.isdir(folder):
         return []
     out = []
     for f in sorted(os.listdir(folder), reverse=True):
-        m = re.match(r"(\d{4}-\d{2}-\d{2})-(dag|week)\.md$", f)
-        if not m:
+        m = re.match(r"(\d{4}-\d{2}-\d{2})-(dag|week|analyse)\.md$", f)
+        if not m or m.group(2) not in kinds:
             continue
         with open(os.path.join(folder, f), encoding="utf-8") as fh:
             out.append({"datum": m.group(1), "soort": m.group(2), "tekst": fh.read()})
@@ -146,7 +146,7 @@ def next_run(now_be):
 
 def last_status(repo_dir: str):
     """(datum, statusregel) van het nieuwste logboek, of (None, None)."""
-    books = logbooks(repo_dir, limit=1)
+    books = logbooks(repo_dir, limit=1, kinds=("dag", "week"))
     if not books:
         return None, None
     line = next((l.strip(" #*") for l in books[0]["tekst"].splitlines() if "Status" in l), None)

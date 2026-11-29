@@ -265,3 +265,37 @@ def test_control_gelogde_signalen_tellen_niet_mee():
         R.preset_mask = old
     assert [t["status"] for t in c["trades"]] == ["gelijk", "verschil: uitkomst SL vs TP", R.LOG_STATUS]
     assert c["n_trades"] == 2 and c["n_gelijk"] == 1 and c["overeenkomst"] == pytest.approx(1 / 2)   # was 1/3
+
+
+def test_runner_analyse_schrijft_en_een_fout_stopt_katsu_niet(tmp_path, monkeypatch):
+    """KATSU Analyse: draait elk uur na de scan; een fout in de analyse wordt alleen gelogd, KATSU loopt door."""
+    import json
+    from katsu import analyse as AN
+    from katsu.live.runner import Runner
+    cfg = load_config(write_cfg(tmp_path))
+    fb = FakeBroker()
+    for m, p in (("EURUSD", 1.10), ("GBPUSD", 1.30), ("XAUUSD", 2400.0)):
+        fb.bars[m] = flat_bars("2026-10-12", 900, p)
+        fb.set_price(m, p, p + 0.00002, "2026-10-21 10:15:05")
+    now = pd.Timestamp("2026-10-21 10:15:10")
+    r = Runner(cfg, broker=fb, now_fn=lambda: now)
+    r.start()
+    started = []
+    monkeypatch.setattr(r, "start_analyse", lambda t: started.append(t))
+    r.next_scan = now
+    r.once(now)
+    assert started == [now]                                  # na de scan gestart (draadje, hier onderschept)
+    monkeypatch.undo()
+    r.start_analyse(now, background=False)                   # echt rekenen, zonder draadje
+    out = json.load(open(os.path.join(cfg.data_dir, "analyse.json"), encoding="utf-8"))
+    assert set(out["setups"]) == {"T1", "AMD", "ZONE"} and out["berekend"] == str(now)
+    assert r.analyse_busy is False
+    # nu een kapotte analyse: geen uitzondering naar buiten, alleen een 'info'-regel in het logboek
+    monkeypatch.setattr(AN, "build", lambda *a, **k: 1 / 0)
+    r.start_analyse(now + pd.Timedelta(hours=1), background=False)
+    assert r.analyse_busy is False
+    texts = [x["text"] for x in r.log.tail(50) if x["kind"] == "info"]
+    assert any("analyse mislukt" in t and "KATSU draait gewoon door" in t for t in texts)
+    before = {k: v.state for k, v in r.mgr.orders.items()}
+    r.once(now + pd.Timedelta(seconds=10))                   # de gewone ronde loopt gewoon verder
+    assert {k: v.state for k, v in r.mgr.orders.items()} == before

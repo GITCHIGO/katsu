@@ -20,6 +20,8 @@ Waarom zo: KATSU zelf blijft vaste code (werkregel 3). De AI kijkt mee en oordee
 - `vooruittest.json` — vooruit-test vanaf 10 okt 2026 (zelfde code als `scripts/vooruittest.py`), één keer per dag
   berekend door de runner op de MT5-candles.
 - `deals.json` — volledige MT5-accounthistoriek sinds de start (ook trades met de hand of van een ander programma).
+- `analyse.json` — KATSU Analyse (de ogen, elk uur door de runner; docs/analyse_spec.md, 29 nov 2026).
+- `historiek/<setup>_<periode>.csv` — historische referentie per trade (eenmalig, `scripts/analyse_historiek.py`).
 - `log/<datum>.jsonl` — het logboek van KATSU (laatste 30 dagen).
 - `vps.json` — schijfruimte, laatste hartslag, toestand van de waakhond.
 - `bars/<PAIR>_M15.csv` — M15-candles van MT5 (servertijd) van de laatste 60 dagen (28 nov 2026; was 14), om verschillen backtest ↔ MT5 na

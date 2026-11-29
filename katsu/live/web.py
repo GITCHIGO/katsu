@@ -145,8 +145,8 @@ th:first-child,td:first-child{text-align:left;font-family:var(--ui)}
 color:#fff;font:600 13px var(--ui);cursor:pointer;text-decoration:none}
 .btn.red{background:rgba(255,122,150,.25);border-color:rgba(255,122,150,.6)}
 nav{position:fixed;left:12px;right:12px;bottom:12px;max-width:560px;margin:0 auto;padding:6px;border-radius:22px;
-background:rgba(20,16,42,.78);border:1px solid var(--line);backdrop-filter:blur(16px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;z-index:5}
-nav a{height:46px;border-radius:16px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--muted);font-size:12px;min-width:0}
+background:rgba(20,16,42,.78);border:1px solid var(--line);backdrop-filter:blur(16px);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;z-index:5}
+nav a{height:46px;border-radius:16px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--muted);font-size:11.5px;min-width:0;overflow:hidden}
 .msg{max-width:88%;padding:10px 12px;border-radius:16px;font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
 .msg.me{margin-left:auto;background:linear-gradient(90deg,rgba(255,122,195,.22),rgba(169,139,255,.22));border:1px solid rgba(169,139,255,.35)}
 .msg.ag{background:var(--glass);border:1px solid rgba(110,231,255,.28)}
@@ -179,8 +179,8 @@ def page(title, body, tab=None, refresh=None):
     if tab is not None:
         nav = "<nav aria-label='Hoofdmenu'>" + "".join(
             f"<a href='{u}' class='{'on' if tab == k else ''}'>{k}</a>"
-            for k, u in (("Nu", "/"), ("Resultaten", "/resultaten"), ("Controle", "/controle"), ("Agent", "/agent"),
-                         ("Log", "/log"))) + "</nav>"
+            for k, u in (("Nu", "/"), ("Resultaten", "/resultaten"), ("Controle", "/controle"), ("Analyse", "/analyse"),
+                         ("Agent", "/agent"), ("Log", "/log"))) + "</nav>"
     meta = f"<meta http-equiv='refresh' content='{refresh}'>" if refresh else ""
     return (f"<!doctype html><html lang='nl'><head><meta charset='utf-8'><meta name='viewport' "
             f"content='width=device-width,initial-scale=1'><title>{e(title)}</title>{meta}{FONTS}<style>{CSS}</style>"
@@ -317,7 +317,126 @@ def summary_table(rows, cur):
 
 # ------------------------------------------------------------------ app
 
-def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: dict | None = None):
+# ------------------------------------------------------------------ analyse (docs/analyse_spec.md)
+
+AN_SERIES = (("echt", "Live · echte trades", "#D9519A", ""), ("schaduw", "Live · schaduw", "#8F6BF2", ""),
+             ("2025_26", "Historiek 2025–26", "#189CBB", ""), ("voor_2025", "Historiek vóór 2025", "#9C93C2", "5 4"))
+AN_SETUPS = (("T1", "Test #1"), ("AMD", "AMD"), ("ZONE", "Zone"))
+AN_MIN = 30
+
+
+def _an_groups(st: dict) -> dict:
+    hist = st.get("historiek") or {}
+    return {"echt": st.get("echt") or {}, "schaduw": st.get("schaduw") or {},
+            "2025_26": hist.get("2025_26") or {}, "voor_2025": hist.get("voor_2025") or {}}
+
+
+def level_chart(grid: list, groups: dict, marks: list) -> str:
+    """% trades dat het R-niveau haalde vóór de SL, per groep. Eén y-as (0–100 %), hover op de wat-als-niveaus."""
+    series = [(k, lab, col, dash) for k, lab, col, dash in AN_SERIES if groups[k].get("pct_geraakt")]
+    if not series or not grid:
+        return "<div class='empty'>Nog geen trades om te tonen.</div>"
+    w, h, padl, padr, padt, padb = 480, 230, 40, 12, 12, 28
+    x0, x1 = grid[0], grid[-1]
+    tx = lambda v: padl + (v - x0) / (x1 - x0) * (w - padl - padr)
+    ty = lambda p: padt + (100 - p) / 100 * (h - padt - padb)
+    out = ""
+    for p in (0, 25, 50, 75, 100):
+        out += (f"<line x1='{padl}' x2='{w - padr}' y1='{ty(p):.1f}' y2='{ty(p):.1f}' stroke='rgba(255,255,255,{.18 if p == 0 else .07})'/>"
+                f"<text x='{padl - 6}' y='{ty(p) + 4:.1f}' text-anchor='end' font-size='11' fill='#9C93C2'>{p}%</text>")
+    for v in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0):
+        out += f"<text x='{tx(v):.1f}' y='{h - 8}' text-anchor='middle' font-size='11' fill='#9C93C2'>{v:g}R</text>"
+    dots = ""
+    for k, lab, col, dash in series:
+        g = groups[k]
+        pts = [(tx(x), ty(p)) for x, p in zip(grid, g["pct_geraakt"]) if p is not None]
+        out += (f"<polyline fill='none' stroke='{col}' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'"
+                + (f" stroke-dasharray='{dash}'" if dash else "") + f" points='{' '.join(f'{x:.1f},{y:.1f}' for x, y in pts)}'/>")
+        for x, p in zip(grid, g["pct_geraakt"]):
+            if p is None or round(x, 2) not in marks:
+                continue
+            dots += (f"<circle cx='{tx(x):.1f}' cy='{ty(p):.1f}' r='10' fill='transparent' data-t='{e(lab)} · {x:g}R vóór SL: {p:.0f}% (n {g.get('n', 0)})'/>"
+                     f"<circle cx='{tx(x):.1f}' cy='{ty(p):.1f}' r='4' fill='{col}' stroke='#14102A' stroke-width='2' pointer-events='none'/>")
+    legend = "<div class='legend'>" + "".join(
+        f"<span><i style='background:{col}'></i>{e(lab)} ({groups[k].get('n', 0)})</span>" for k, lab, col, _ in series) + "</div>"
+    js = ("<script>document.querySelectorAll('.svgwrap').forEach(w=>{const tip=w.querySelector('.tip');"
+          "w.querySelectorAll('circle[data-t]').forEach(c=>{c.addEventListener('mouseenter',ev=>{tip.textContent=c.dataset.t;"
+          "tip.style.display='block';const b=w.getBoundingClientRect(),r=c.getBoundingClientRect();"
+          "tip.style.left=Math.max(0,Math.min(r.left-b.left+12,b.width-260))+'px';tip.style.top=(r.top-b.top-30)+'px'});"
+          "c.addEventListener('mouseleave',()=>tip.style.display='none')})})</script>")
+    return (f"{legend}<div class='svgwrap'><svg viewBox='0 0 {w} {h}' width='100%' role='img' "
+            f"aria-label='Percentage trades dat elk R-niveau haalde vóór de stop-loss'>{out}{dots}</svg><div class='tip'></div></div>{js}")
+
+
+def analyse_body(data: dict | None, setup: str, brein: dict | None = None) -> str:
+    """Inhoud van het tabblad Analyse. Leest alleen analyse.json; verandert niets."""
+    chips = ("<div class='chips'>" + "".join(f"<a class='chip {'on' if setup == k else ''}' href='?s={k}'>{lab}</a>"
+                                             for k, lab in AN_SETUPS) + "</div>")
+    if not data or not data.get("setups"):
+        return chips + ("<section class='card'><div class='empty'>Nog geen analyse. KATSU rekent die elk uur uit "
+                        "(eerste keer binnen het uur na de update).</div></section>")
+    st = data["setups"].get(setup) or {}
+    groups = _an_groups(st)
+    live_n = groups["echt"].get("n", 0) + groups["schaduw"].get("n", 0)
+    warn = ""
+    if live_n < AN_MIN:
+        warn = (f"<div class='banner'>Pas <b>{live_n}</b> live trades (echt + schaduw). Onder de {AN_MIN} zijn dit "
+                "<b>aanwijzingen, geen conclusies</b>: één trade meer of minder kan het beeld omgooien. "
+                "De historiek (honderden trades) weegt zwaarder.</div>")
+    ge, gs = groups["echt"], groups["schaduw"]
+    kp = lambda v, k, c="": f"<div class='kpi'><span class='v {c}'>{v}</span><span class='k'>{k}</span></div>"
+    num = lambda x, suf="R": "—" if x is None else f"{x:+.2f}{suf}" if suf == "R" else f"{x:.0f}{suf}"
+    kpis = ("<section class='kpis'>" + kp(f"{ge.get('n', 0)} + {gs.get('n', 0)}", "echte + schaduwtrades")
+            + kp(num(ge.get("med_r_max_voor_sl")), "mediaan hoogste R vóór de SL (echt)")
+            + kp(num(ge.get("winnaars_dicht_bij_sl"), "%"), "winnaars die eerst tot −0,75R zakten")
+            + kp(num(ge.get("pad_klopt"), "%"), "zelfcontrole: pad = echte uitkomst") + "</section>")
+    grid = data.get("grid") or []
+    marks = [round(x, 2) for x in data.get("wat_als_niveaus") or []]
+    chart = (f"<section class='card'><h2>Hoeveel % haalde dit R-niveau vóór de SL?</h2>{level_chart(grid, groups, marks)}"
+             "<p class='meta'>Per trade: bereikte de koers eerst +x R, of eerst de stop-loss (−1R)? Raakt één M15-candle beide, "
+             "dan telt de SL (voorzichtig). Schaduw = geannuleerde, geblokkeerde en gelogde signalen: wat het plan zonder "
+             "die regel had gedaan.</p></section>")
+    short = {"echt": "echt", "schaduw": "schaduw", "2025_26": "hist. 25–26", "voor_2025": "hist. < 2025"}
+    cols = [(k, short[k]) for k, _, _, _ in AN_SERIES]
+    head = "<tr><th>vaste TP</th>" + "".join(f"<th>{e(lab)}</th>" for _, lab in cols) + "</tr>"
+    rows = ""
+    for lvl in data.get("wat_als_niveaus") or []:
+        rows += f"<tr><td>{lvl:g}R</td>" + "".join(
+            f"<td class='{tone((groups[k].get('wat_als') or {}).get(str(lvl)))}'>{fR((groups[k].get('wat_als') or {}).get(str(lvl)))}</td>"
+            for k, _ in cols) + "</tr>"
+    rows += "<tr><td>zoals nu</td>" + "".join(
+        f"<td class='{tone(groups[k].get('gem_r_echt'))}'>{fR(groups[k].get('gem_r_echt'))}</td>" if k != "schaduw" else "<td>—</td>"
+        for k, _ in cols) + "</tr>"
+    rows += "<tr><td>SL +10 %, TP 1R</td>" + "".join(
+        f"<td class='{tone((groups[k].get('wat_als_sl_breder') or {}).get('1.0'))}'>{fR((groups[k].get('wat_als_sl_breder') or {}).get('1.0'))}</td>"
+        for k, _ in cols) + "</tr>"
+    whatif = (f"<section class='card'><h2>Wat als de TP vast op … stond? (gem. R per trade, na kosten)</h2>"
+              f"<div class='tw'><table>{head}{rows}</table></div>"
+              "<p class='meta'>Een verschil telt pas als het ook in de historiek (≥ 300 trades, vóór 2025 én 2025–26) staat "
+              "en de toetsregel haalt. De agent beoordeelt dat elke zondag; hij doet hoogstens 3 voorstellen en verandert zelf niets.</p></section>")
+    trades = [t for t in data.get("trades") or [] if t.get("setup") == setup and t.get("soort") in ("echt", "schaduw")]
+    trades.sort(key=lambda t: t.get("fill_time") or "", reverse=True)
+    tr = "".join(
+        f"<tr><td>{be(t.get('fill_time'))}</td><td>{e(t.get('markt', ''))}</td><td>{e(t.get('richting', ''))}</td>"
+        f"<td>{e(t['soort'] if t['soort'] == 'echt' else 'schaduw · ' + str(t.get('reden')))}</td><td>{e(str(t.get('uitkomst')))}</td>"
+        f"<td class='{tone(t.get('r_echt'))}'>{fR(t.get('r_echt'))}</td><td>{fR(t.get('tp_r'))}</td>"
+        f"<td>{fR(t.get('r_max_voor_sl'))}</td><td>{fR(t.get('mae_voor_tp'))}</td><td>{fR(t.get('na_tp'))}</td></tr>"
+        for t in trades[:40])
+    tlist = (("<section class='card'><h2>Per trade</h2><div class='tw'><table><tr><th>vulling</th><th>pair</th><th>richting</th>"
+              "<th>soort</th><th>uitkomst</th><th>R echt</th><th>TP op</th><th>hoogste vóór SL</th><th>diepste vóór TP</th>"
+              f"<th>na TP (24 u)</th></tr>{tr}</table></div></section>") if tr else "")
+    foot = (f"<p class='meta'>Laatst berekend: {be(data.get('berekend'))}. Alles in R t.o.v. het risico bij de vulling, op de "
+            "M15-candles van MT5. De analyse leest alleen: KATSU, de orders en de strategie veranderen er niet door.</p>")
+    rep = ""
+    if brein:
+        from katsu.live import agentbox as AB
+        rep = (f"<section class='card'><h2>Laatste weekanalyse van de agent · {e(brein['datum'])}</h2>"
+               f"{AB.md_to_html(brein['tekst'])}</section>")
+    return chips + warn + kpis + f"<div class='cols'>{chart}{whatif}</div>" + rep + tlist + foot
+
+
+def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: dict | None = None,
+             analyse_path: str | None = None):
     app = Flask(__name__)
     app.secret_key = secret
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
@@ -496,6 +615,30 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
                 f"'Gelijk' = in beide, zelfde uitkomst (TP/SL/tijd) en minder dan 0,25R verschil. Slippage + = slechter dan de backtest. "
                 f"Laatst berekend: {be(s.get('control_time'))}.</p></section>" + only)
         return page("KATSU Live — controle", body, "Controle")
+
+    @app.route("/analyse")
+    def analyse_page():
+        import json as _json
+        s = snap.get()
+        setup = request.args.get("s", "T1")
+        if setup not in dict(AN_SETUPS):
+            setup = "T1"
+        data = None
+        try:
+            if analyse_path and os.path.exists(analyse_path):
+                with open(analyse_path, encoding="utf-8") as fh:
+                    data = _json.load(fh)
+        except (OSError, ValueError):
+            data = None
+        brein = None
+        try:
+            if agent is not None:
+                from katsu.live import agentbox as AB
+                books = AB.logbooks(agent["repo"], limit=1, kinds=("analyse",))
+                brein = books[0] if books else None
+        except OSError:
+            brein = None
+        return page("KATSU Live — analyse", header(s) + analyse_body(data, setup, brein), "Analyse")
 
     @app.route("/agent", methods=["GET", "POST"])
     def agent_page():

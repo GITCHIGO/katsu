@@ -73,7 +73,8 @@ def paths(c: Config) -> dict:
          "state": os.path.join(c.data_dir, "state.json"), "control": os.path.join(c.data_dir, "controle.json"),
          "status": os.path.join(c.data_dir, "status.json"), "deals": os.path.join(c.data_dir, "deals.json"),
          "forward": os.path.join(c.data_dir, "vooruittest.json"),
-         "vragen": os.path.join(c.data_dir, "agent_vragen.json")}
+         "vragen": os.path.join(c.data_dir, "agent_vragen.json"),
+         "analyse": os.path.join(c.data_dir, "analyse.json")}
     for k in ("data", "bars", "log"):
         os.makedirs(p[k], exist_ok=True)
     return p
