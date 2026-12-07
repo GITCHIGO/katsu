@@ -71,7 +71,7 @@ def test_results_hand():
     o = [closed("Test #1 (FVG)", "EURUSD", 21.5, 1.94, 22.2, "2026-10-21 12:00"),
          closed("Test #1 (FVG)", "GBPUSD", -11.8, -1.06, -11.1, "2026-10-22 12:00"),
          closed("Zone GBPUSD", "GBPUSD", 10.0, 0.9, 9.0, "2026-10-23 12:00"),
-         {"setup": "AMD-extra (#386)", "market": "EURUSD", "state": "gevuld"}]
+         {"setup": "Zone GBPUSD", "market": "GBPUSD", "state": "gevuld"}]
     r = results(o)
     a = r["algemeen"]
     # 3 gesloten: 2 winst, 1 verlies; netto 21,5 − 11,8 + 10 = 19,7; winst 31,5; verlies −11,8; R 1,94−1,06+0,9 = 1,78
@@ -84,6 +84,17 @@ def test_results_hand():
     assert [round(x[1], 2) for x in t1["curve"]] == [1.94, 0.88]
     assert results(o, since=pd.Timestamp("2026-10-22"))["algemeen"]["trades"] == 2
     assert summarize([])["winrate"] is None
+
+
+def test_gestopte_setup_amd_telt_niet_mee():
+    """Besluit Gitchi 7 dec 2026: AMD gestopt; de resultaten (startpagina) tellen alleen Test #1 en Zone."""
+    o = [closed("Test #1 (FVG)", "EURUSD", 21.5, 1.94, 22.2, "2026-10-21 12:00"),
+         closed("AMD-extra (#386)", "XAUUSD", -70.0, -1.02, -378.0, "2026-12-03 12:00"),
+         {"setup": "AMD-extra (#386)", "market": "EURUSD", "state": "gevuld"}]
+    r = results(o)
+    assert r["algemeen"]["trades"] == 1 and r["algemeen"]["netto"] == pytest.approx(21.5)
+    assert "AMD-extra (#386)" not in r["setups"] and r["lopend"] == 0
+    assert set(r["setups"]) == {"Test #1 (FVG)", "Zone GBPUSD"}
 
 
 # ------------------------------------------------------------------ controle
@@ -299,3 +310,62 @@ def test_runner_analyse_schrijft_en_een_fout_stopt_katsu_niet(tmp_path, monkeypa
     before = {k: v.state for k, v in r.mgr.orders.items()}
     r.once(now + pd.Timedelta(seconds=10))                   # de gewone ronde loopt gewoon verder
     assert {k: v.state for k, v in r.mgr.orders.items()} == before
+
+
+def test_controle_negeert_gestopte_setup_na_de_stop():
+    """AMD gestopt op 07-12 19:00 server: signalen van daarna zijn geen 'alleen backtest'; die van ervoor tellen nog."""
+    rows = pd.DataFrame([bt_row("AMD", "2026-12-03 11:00", 1.101, "SL", -1.0),
+                         bt_row("AMD", "2026-12-08 11:00", 1.102, "TP", 1.0, limit=1.102)])
+    import katsu.live.report as R
+    old = R.preset_mask
+    R.preset_mask = lambda df, name: np.full(len(df), name == "AMD-extra (#386)")
+    try:
+        from katsu.live.scan import signal_from_row
+        k = [signal_from_row(r, "AMD-extra (#386)").key for _, r in rows.iterrows()]
+        live = [{"key": k[0], "setup": "AMD-extra (#386)", "t_sig": "2026-12-03 11:00", "state": "gesloten",
+                 "fill_px": 1.101, "exit_reason": "SL", "r_net": -1.0, "commission": -0.7, "swap": 0.0}]
+        c = control(live, {}, pd.Timestamp("2026-10-21"), lambda b, m, r: rows,
+                    lambda df, name: df if name == "AMD-extra (#386)" else df.iloc[0:0])
+    finally:
+        R.preset_mask = old
+    assert [t["status"] for t in c["trades"]] == ["gelijk"]
+    assert c["signalen"]["backtest"] == 1 and c["signalen"]["alleen_backtest"] == []
+
+
+def test_scan_geeft_geen_signalen_meer_voor_een_gestopte_setup():
+    from katsu.live import scan as S
+    rows = pd.DataFrame([dict(bt_row("AMD", t, np.nan, None, np.nan), status="niet_gevuld") for t in
+                         ("2026-12-07 18:45", "2026-12-07 19:15")])
+    old = S.preset_mask
+    S.preset_mask = lambda df, name: np.full(len(df), name == "AMD-extra (#386)")
+    try:
+        sigs, missed, _ = S.scan({}, pd.Timestamp("2026-12-07 18:00"), pd.Timestamp("2026-12-07 20:00"),
+                                 rows_for=lambda b, m, r: rows)
+    finally:
+        S.preset_mask = old
+    assert [str(s.t_sig) for s in sigs] == ["2026-12-07 18:45:00"]      # alleen vóór de stop (19:00 server)
+
+
+def test_startpagina_niet_doorgegaan_en_geen_amd(client):
+    """Startpagina: totaal = alleen Test #1 + Zone (echte MT5-trades); blok 'Niet doorgegaan op MT5' ter info."""
+    c, snap = client
+    c.post("/login", data={"pw": "een-lang-wachtwoord"})
+    orders = [closed("Test #1 (FVG)", "EURUSD", 21.5, 1.94, 22.2, "2026-12-01 12:00"),
+              closed("AMD-extra (#386)", "XAUUSD", -70.0, -1.02, -378.0, "2026-12-03 12:00"),
+              {"key": "kb", "setup": "Test #1 (FVG)", "market": "GBPUSD", "state": "geblokkeerd", "t_sig": "2026-12-03 15:45"}]
+    ctrl = {"trades": [
+        {"key": "kb", "setup": "T1", "markt": "GBPUSD", "t_sig": "2026-12-03 15:45", "richting": "SHORT", "bt_fill": 1.29768,
+         "bt_uit": "TP", "bt_R": 1.80, "live_fill": None, "live_uit": None, "live_R": None, "slippage_pips": None,
+         "commissie": None, "swap": None, "status": "alleen backtest"},
+        {"key": "ka", "setup": "AMD", "markt": "XAUUSD", "t_sig": "2026-12-03 11:00", "richting": "SHORT", "bt_fill": 1.0,
+         "bt_uit": "SL", "bt_R": -1.0, "live_fill": 1.0, "live_uit": "SL", "live_R": -1.02, "slippage_pips": 0.0,
+         "commissie": -0.1, "swap": 0.0, "status": "gelijk"}], "overeenkomst": 0.5, "n_trades": 2, "n_gelijk": 1}
+    s = snap.get()
+    s.update(results_all=results(orders), control=ctrl, orders=orders)
+    snap.set(s)
+    html = c.get("/").get_data(as_text=True)
+    assert "netto totaal · Test #1 + Zone" in html and "+€21,50" in html and "−€70" not in html
+    assert "Niet doorgegaan op MT5" in html and "geblokkeerd" in html and "+1.80R" in html
+    assert ">AMD<" not in html
+    ctl = c.get("/controle").get_data(as_text=True)
+    assert "XAUUSD" not in ctl and "AMD (gestopt op 07-12)" in ctl

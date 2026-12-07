@@ -14,6 +14,13 @@ Waarom 'wacht': in de backtest (katsu/dashboard_calc.one_at_a_time) mogen meerde
 op hetzelfde pair tegelijk openstaan, maar er telt maar één trade tegelijk: een order die zou vullen terwijl een
 andere trade loopt, valt weg. Live halen we zo'n order daarom van de broker zodra een trade loopt, en zetten we hem
 terug als die trade dicht is — tenzij de koers de limiet ondertussen raakte (dan: geblokkeerd, zoals de backtest).
+
+"Ondertussen" (besluit Gitchi 7 dec 2026, geval 3 dec GBPUSD): geblokkeerd als de limiet geraakt werd in een
+M15-candle vóór de sluitcandle van de lopende trade, of in de sluitcandle terwijl hij tussen de vulling en het
+sluitniveau van die trade ligt (dan werd hij onderweg geraakt). Ligt hij VOORBIJ het sluitniveau (SL/TP), dan kon de
+koers hem pas raken na de sluiting: de order gaat gewoon terug naar MT5 (voorbij de koers = marktorder), zoals de
+backtest die trade ook neemt. Zie _blocked_reason. De eerste candle waarin de limiet geraakt werd terwijl de groep bezet was, staat in
+features["_limiet_geraakt"] (in features zodat state.json leesbaar blijft voor oudere code, ook bij terugvallen).
 """
 from __future__ import annotations
 
@@ -143,7 +150,8 @@ class Manager:
     def load(self):
         with open(self.store, encoding="utf-8") as fh:
             d = json.load(fh)
-        self.orders = {o["id"]: LiveOrder(**o) for o in d.get("orders", [])}
+        known = set(LiveOrder.__dataclass_fields__)               # onbekende velden (nieuwere versie) negeren
+        self.orders = {o["id"]: LiveOrder(**{k: v for k, v in o.items() if k in known}) for o in d.get("orders", [])}
         self.paused = bool(d.get("paused", False))
         self.last_scan = d.get("last_scan")
 
@@ -164,6 +172,44 @@ class Manager:
 
     def busy(self, group, exclude: str | None = None) -> bool:
         return any(o.group == group and o.state == "gevuld" and o.id != exclude for o in self.orders.values())
+
+    TOUCH = "_limiet_geraakt"
+
+    def _touched(self, o: LiveOrder, bar) -> None:
+        """Onthoud de eerste M15-candle waarin de geparkeerde limiet geraakt werd terwijl de groep bezet was."""
+        b = pd.Timestamp(bar).floor("15min")
+        old = o.features.get(self.TOUCH)
+        if old is None or b < pd.Timestamp(old):
+            o.features[self.TOUCH] = str(b)
+
+    def _blocked_reason(self, o: LiveOrder, beyond_now: bool) -> str | None:
+        """Moet een geparkeerde limiet bij het terugzetten geblokkeerd worden? (één trade tegelijk, zoals de backtest)
+        - geraakt in een M15-candle vóór de sluitcandle van de andere trade -> geblokkeerd;
+        - geraakt in de sluitcandle (of de koers staat er nu voorbij): alleen toegelaten als de limiet VOORBIJ het
+          sluitniveau ligt (SL of TP), gezien vanaf de vulprijs van die trade. Dan kon de koers de limiet pas raken
+          nadat de andere trade dicht was (geval 3 dec 2026: limiet 1,29768 voorbij SL 1,29766). Anders werd hij
+          onderweg naar het sluitniveau geraakt, terwijl de trade nog liep -> geblokkeerd."""
+        if not o.parked or o.limit is None:
+            return None
+        touched = o.features.get(self.TOUCH)
+        if touched is None and not beyond_now:
+            return None
+        prev = [x for x in self.orders.values() if x.group == o.group and x.state == "gesloten" and x.exit_time]
+        if not prev:
+            return None
+        c = max(prev, key=lambda x: _ts(x.exit_time))
+        ex_bar = _ts(c.exit_time).floor("15min")
+        if touched is not None and pd.Timestamp(touched) < ex_bar:
+            return (f"limiet geraakt (candle {pd.Timestamp(touched):%d-%m %H:%M}) terwijl een andere trade van deze "
+                    "setup liep (backtest: overgeslagen)")
+        level = c.sl if c.exit_reason == "SL" else c.tp if c.exit_reason == "TP" else c.exit_px
+        if level is None or c.fill_px is None:
+            return None
+        after = (level - c.fill_px) * (o.limit - level) > 0       # limiet ligt voorbij het sluitniveau
+        if after:
+            return None
+        return ("limiet geraakt terwijl een andere trade van deze setup liep (ligt tussen de vulling en het "
+                "sluitniveau van die trade; backtest: overgeslagen)")
 
     def _volume(self, market) -> float:
         si = self.broker.symbol(market)
@@ -417,14 +463,16 @@ class Manager:
             if not self.busy(o.group):
                 tick = self.broker.tick(o.market)
                 long = o.direction == "LONG"
-                if o.parked and tick is not None and o.limit is not None and \
-                        ((long and tick.ask <= o.limit) or (not long and tick.bid >= o.limit)):
-                    # koers staat al voorbij de limiet: hij werd geraakt terwijl de andere trade liep
-                    self.set_state(o, "geblokkeerd", now, "geblokkeerd",
-                                   "limiet geraakt terwijl een andere trade van deze setup liep (backtest: overgeslagen)")
+                beyond = o.parked and tick is not None and o.limit is not None and \
+                    ((long and tick.ask <= o.limit) or (not long and tick.bid >= o.limit))
+                why = self._blocked_reason(o, beyond)
+                if why:
+                    self.set_state(o, "geblokkeerd", now, "geblokkeerd", why)
                     continue
                 o.parked = False
-                self.emit(now, "info", f"{o.label()}: lopende trade is dicht, order terug naar de broker", o, False)
+                touched = o.features.get(self.TOUCH) is not None or beyond
+                self.emit(now, "info", f"{o.label()}: lopende trade is dicht, order terug naar de broker"
+                          + (" (limiet pas geraakt toen de andere trade al dicht was)" if touched else ""), o, False)
                 self.place(o, now)
         self.save()
 
@@ -440,9 +488,7 @@ class Manager:
             return self.cancel(o, now, "TP-niveau eerst geraakt vóór de vulling")
         if o.state == "wacht" and self.busy(o.group) and o.limit is not None and \
                 ((long and tick.ask <= o.limit) or (not long and tick.bid >= o.limit)):
-            self.set_state(o, "geblokkeerd", now, "geblokkeerd",
-                           "koers raakte de limiet terwijl een andere trade van deze setup liep (backtest: overgeslagen)")
-            return True
+            self._touched(o, now)                          # pas bij de sluiting van de andere trade beslissen
         return False
 
     # ------------------------------------------------------------ na elke gesloten candle
@@ -469,10 +515,7 @@ class Manager:
                             break
                     if o.state == "wacht" and self.busy(o.group) and o.limit is not None and \
                             ((long and row.low + sp[i] <= o.limit) or (not long and row.high >= o.limit)):
-                        self.set_state(o, "geblokkeerd", now, "geblokkeerd",
-                                       f"limiet geraakt (candle {t:%d-%m %H:%M}) terwijl een andere trade van deze "
-                                       "setup liep (backtest: overgeslagen)")
-                        break
+                        self._touched(o, t)                # beslissing bij de sluiting van de andere trade
                 o.checked_bar = str(new.index[-1])
             if o.state in ("geplaatst", "wacht") and o.valid_bars is not None and len(after) >= o.valid_bars:
                 self.cancel(o, now, f"verlopen ({o.valid_bars} M15-candles zonder vulling)")

@@ -41,6 +41,15 @@ Wijzigingen t.o.v. v0.1 staan onderaan (§9).
   setup op hetzelfde pair mogen klaarstaan; zodra er één vult, gaan de andere van de broker af (**wacht**). Is de trade
   dicht, dan gaan ze terug naar de broker — tenzij de koers hun limiet raakte terwijl de trade liep (**geblokkeerd**,
   de backtest slaat die ook over). Een marktorder terwijl er een trade loopt: geblokkeerd. Setups blokkeren elkaar niet.
+  - **"Terwijl de trade liep" (besluit Gitchi 7 dec 2026, geval 3 dec GBPUSD):** geblokkeerd als de limiet geraakt werd
+    in een M15-candle vóór de sluitcandle van de lopende trade, of in de sluitcandle terwijl hij tussen de vulling en
+    het sluitniveau (SL/TP) van die trade ligt (dan werd hij onderweg geraakt). Ligt de limiet **voorbij** het
+    sluitniveau, dan kon de koers hem pas raken na de sluiting: de order gaat terug naar MT5 (koers al voorbij de
+    limiet = marktorder), zoals de backtest die trade ook neemt. Vroeger blokkeerde KATSU elke limiet waar de koers
+    bij het terugzetten al voorbij stond — ook in dat geval (3 dec: limiet 1,29768 net voorbij SL 1,29766, gemiste
+    backtest-TP +1,80R).
+  - Bekend, zeldzaam verschil dat blijft: ligt de limiet tussen vulling en SL en wordt hij geraakt in de sluitcandle,
+    dan blokkeert live (juist), maar laat de backtest op M15 hem toch vullen (te optimistisch; aanpassen = nieuwe spec).
 - Vullen twee limieten van dezelfde groep in dezelfde seconden: de vroegste blijft, de andere wordt meteen gesloten.
 - Een limiet die bij het plaatsen al voorbij de koers ligt, wordt een marktorder (backtest: vulling op de open).
 - SL bij het plaatsen: met de **minimumspread** van het instrument (de backtest gebruikt de spread van de vulcandle;
@@ -48,7 +57,9 @@ Wijzigingen t.o.v. v0.1 staan onderaan (§9).
   vulprijs (zelfde formule als de backtest; test: gelijk aan `simulate`).
 - Max. duur valt in het weekend → sluiten vrijdag 23:50 server.
 - Elke setup heeft een eigen *magic number* (710101 / 710102 / 710103); commentaar = order-ID.
-- Vaste lots (instelbaar, max. 1,0): EURUSD 0,10 · GBPUSD 0,10 · XAUUSD 0,02.
+- Vaste lots (instelbaar in config.toml, max. 1,0): EURUSD 0,10 · GBPUSD 0,10 · XAUUSD 0,02 (vanaf 7 dec 2026: goud
+  0,01, keuze Gitchi; hij past config.toml zelf aan).
+- **AMD-extra gestopt op 7 dec 2026** (besluit Gitchi, docs/vooruittest_plan.md): geen nieuwe AMD-signalen of -orders.
 - Geen dagstop (zoals de backtest van deze setups); wel een **noodknop** (alles annuleren/sluiten, scanner pauzeren).
 - Toestanden (`katsu/live/orders.py`): log · geplaatst · wacht · gevuld · gesloten · geannuleerd · geblokkeerd ·
   geweigerd · gemist.
@@ -121,3 +132,11 @@ Werkt op gsm (onderbalk met 4 tabs) en desktop.
 Zesde tab: per setup de grafiek "% trades dat dit R-niveau haalde vóór de SL" (live echt, schaduw, historiek), een
 wat-als-tabel (vaste TP, SL 10 % verder) en de metingen per trade. Leest alleen `C:\katsu\data\analyse.json`, die de
 runner elk uur in een apart draadje schrijft. Verandert niets aan de strategie.
+
+## Startpagina: alleen echte trades van de actieve setups (7 dec 2026, besluit Gitchi)
+- "Netto totaal" en de setupkaartjes tellen alleen gesloten MT5-trades van de **actieve** setups (Test #1 + Zone).
+  AMD (gestopt) staat nergens meer op het dashboard; op Controle telt het nog mee in de overeenkomst (het zegt iets
+  over KATSU zelf), met een regel uitleg. Het MT5-saldo bevat AMD wel; het verschil (−€266) is een keuze van Gitchi.
+- Nieuw blok **"Niet doorgegaan op MT5 · telt niet mee"**: trades die de backtest nam maar MT5 niet (controle:
+  "alleen backtest"), met de reden (geblokkeerd, geweigerd, gemist, …) en de backtest-uitkomst. Alleen ter info,
+  om later een eerlijk beeld te hebben; nooit in de winst.

@@ -269,8 +269,73 @@ def test_parked_order_blocked_if_limit_touched_while_other_trade_runs():
     assert b.state == "wacht"
     fb.set_price("EURUSD", 1.10059, 1.10060, T0 + pd.Timedelta(minutes=50))      # a loopt nog (SL 1.09989)
     m.step(T0 + pd.Timedelta(minutes=50))
-    assert a.state == "gevuld" and b.state == "geblokkeerd"
+    # beslissing pas bij de sluiting van a; de candle van de aanraking wordt onthouden
+    assert a.state == "gevuld" and b.state == "wacht" and b.features["_limiet_geraakt"] == str(T0 + pd.Timedelta("45min"))
+    fb.set_price("EURUSD", 1.10322, 1.10323, T0 + pd.Timedelta(hours=3))          # a sluit later op TP
+    m.step(T0 + pd.Timedelta(hours=3))
+    assert a.state == "gesloten" and b.state == "geblokkeerd" and "candle" in b.reason
     assert not any(c[0] == "pending" and c[3] == 1.1006 for c in fb.calls)
+
+
+def test_geval_3_dec_limiet_voorbij_de_sl_wordt_toch_genomen():
+    """Besluit Gitchi 7 dec 2026. a: long gevuld 1.10100, SL 1.09989. b: geparkeerde long-limiet 1.09987, dus
+    VOORBIJ a's SL: de koers kan b pas raken nadat a gestopt is. Eén sprong: a raakt SL, b's limiet wordt geraakt
+    -> b gaat terug naar MT5 (koers al voorbij de limiet = marktorder), zoals de backtest hem neemt."""
+    m, fb = mgr()
+    a = m.add_signal(sig(key="a"), T0)
+    fb.set_price("EURUSD", 1.10099, 1.10100, T0 + pd.Timedelta(minutes=20))
+    m.step(T0 + pd.Timedelta(minutes=20))
+    b = m.add_signal(sig(key="b", t_sig=T0 + pd.Timedelta("30min"), limit=1.09987, cancel=None, anchor=1.0990), T0)
+    assert b.state == "wacht"
+    fb.set_price("EURUSD", 1.09985, 1.09986, T0 + pd.Timedelta(minutes=52))      # SL van a + limiet van b
+    m.step(T0 + pd.Timedelta(minutes=52))
+    assert a.state == "gesloten" and a.exit_reason == "SL"
+    assert b.state == "gevuld" and b.fill_px == pytest.approx(1.09986)            # marktorder op de ASK
+    assert fb.calls[-1][0] == "market"
+    assert "pas geraakt toen de andere trade al dicht was" in b.history[-3][2]
+
+
+def test_aanraking_in_de_sluitcandle_voorbij_de_sl_ook_als_het_draadje_ze_eerst_zag():
+    """Zelfde als 3 dec, maar KATSU zag de aanraking nog terwijl a volgens zijn administratie liep (zelfde candle)."""
+    m, fb = mgr()
+    a = m.add_signal(sig(key="a"), T0)
+    fb.set_price("EURUSD", 1.10099, 1.10100, T0 + pd.Timedelta(minutes=20))
+    m.step(T0 + pd.Timedelta(minutes=20))
+    b = m.add_signal(sig(key="b", t_sig=T0 + pd.Timedelta("30min"), limit=1.09987, cancel=None, anchor=1.0990), T0)
+    m._touched(b, T0 + pd.Timedelta(minutes=50))                                   # candle 10:45 (sluitcandle)
+    fb.set_price("EURUSD", 1.09985, 1.09986, T0 + pd.Timedelta(minutes=52))
+    m.step(T0 + pd.Timedelta(minutes=52))
+    assert a.exit_reason == "SL" and b.state == "gevuld"
+
+
+def test_aanraking_op_candle_voor_de_sluitcandle_blijft_geblokkeerd():
+    m, fb = mgr()
+    a = m.add_signal(sig(key="a"), T0)
+    fb.set_price("EURUSD", 1.10099, 1.10100, T0 + pd.Timedelta(minutes=20))
+    m.step(T0 + pd.Timedelta(minutes=20))
+    b = m.add_signal(sig(key="b", t_sig=T0 + pd.Timedelta("15min"), limit=1.10060, cancel=None, anchor=1.0995), T0)
+    bars = pd.DataFrame({"open": [1.1009], "high": [1.1012], "low": [1.1004], "close": [1.1010], "spread": [0]},
+                        index=[T0 + pd.Timedelta("30min")])                         # low 1.1004 <= limiet 1.1006
+    m.on_bars({"EURUSD": bars}, T0 + pd.Timedelta(minutes=45, seconds=10))
+    assert b.state == "wacht" and b.features["_limiet_geraakt"] == str(T0 + pd.Timedelta("30min"))
+    fb.set_price("EURUSD", 1.10322, 1.10323, T0 + pd.Timedelta(hours=2))           # a: TP in een latere candle
+    m.step(T0 + pd.Timedelta(hours=2))
+    assert b.state == "geblokkeerd" and "candle" in b.reason
+
+
+def test_state_met_onbekend_veld_laadt_nog():
+    import json, tempfile, os
+    m, fb = mgr()
+    m.add_signal(sig(key="a"), T0)
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "state.json")
+    m.store = p
+    m.save()
+    raw = json.load(open(p))
+    raw["orders"][0]["veld_van_later"] = 1
+    json.dump(raw, open(p, "w"))
+    m2 = Manager(fb, INS, LOTS, p, "orders")
+    assert list(m2.orders) == list(m.orders)
 
 
 def test_market_order_amd_and_blocked_when_busy():

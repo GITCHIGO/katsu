@@ -38,3 +38,25 @@ def test_samenvatting_winst_en_verlies():
     assert (s["winst"], s["verlies"]) == (1, 2)
     assert s["winst_usd"] == pytest.approx(15.0) and s["verlies_usd"] == pytest.approx(-21.0) and s["usd"] == pytest.approx(-6.0)
     assert s["winst_R"] == pytest.approx(1.5) and s["verlies_R"] == pytest.approx(-2.1)
+
+
+def test_rapport_gestopte_setup(monkeypatch):
+    """AMD gestopt op 07-12-2026 19:00 server: trades van daarna vallen weg, 'algemeen' telt alleen Test #1 + Zone."""
+    import scripts.vooruittest as V
+
+    def tr(setup, t, r, m="EURUSD"):
+        return {"setup": setup, "markt": m, "richting": "long", "t_sig": pd.Timestamp(t), "fill_time": pd.Timestamp(t),
+                "fill_px": 1.1, "sl_px": 1.09, "tp_px": 1.12, "exit_time": pd.Timestamp(t) + pd.Timedelta("1h"),
+                "exit_px": 1.11, "uitkomst": "TP" if r > 0 else "SL", "r_net": r, "pips": 10.0 * r, "loopt": False,
+                "week": pd.Timestamp(t).week}
+    frames = {"Test #1 (FVG)": [tr("Test #1 (FVG)", "2026-12-01 10:00", 2.0)],
+              "AMD-extra (#386)": [tr("AMD-extra (#386)", "2026-12-03 10:00", -1.0),
+                                   tr("AMD-extra (#386)", "2026-12-08 10:00", 1.0)],
+              "Zone GBPUSD": [tr("Zone GBPUSD", "2026-12-02 10:00", -1.0, "GBPUSD")]}
+    monkeypatch.setattr(V, "setup_trades", lambda df, name, markets=None: pd.DataFrame(frames.get(name, [])) if markets is None else pd.DataFrame())
+    df = pd.DataFrame([tr("x", "2026-12-01", 1.0)]).assign(data_einde=pd.Timestamp("2026-12-09"))
+    rep = V.report(df, "2026-10-10", None, "test")
+    amd = rep["setups"]["AMD-extra (#386)"]
+    assert amd["trades"] == 1 and amd["stopregel"].startswith("gestopt op 07-12-2026")
+    assert rep["algemeen"]["trades"] == 2 and rep["algemeen"]["totaal_R"] == pytest.approx(1.0)
+    assert len(rep["trades"]) == 3                       # lijst: T1, Zone en de AMD-trade van vóór de stop

@@ -73,3 +73,10 @@ alleen nog in het dashboard. Instelbaar met `[discord] meldingen = [...]` in con
 - `katsu/agent/collect.py` (verzamelaar + waakhond), runner schrijft `status.json`, `deals.json`, `vooruittest.json`.
 - Tests met tijdelijke mappen en een lokale git-repo (geen GitHub nodig in de tests).
 - Installatie: `docs/live_installatie.md` §11.
+
+## 9. Afspraken in de rapporten (besluiten Gitchi 7 dec 2026)
+- AMD-extra is gestopt (docs/vooruittest_plan.md): de agent rapporteert alleen over Test #1 en Zone; een nieuwe
+  AMD-order zou een fout zijn en wordt gemeld.
+- Hoofdcijfer = de demo (echte MT5-cijfers); de vooruit-test (backtest) daarna, met het verschil.
+- "Niet doorgegaan op MT5" (controle: alleen backtest) apart, ter info.
+- Geen dagstop en geen vast %-risico voorstellen (keuzes Gitchi: zoals de backtest, vaste lots).

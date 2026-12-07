@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 import pandas as pd
 
-from katsu.presets import PRESETS, preset_mask
+from katsu.presets import GESTOPT, PRESETS, preset_mask
 
 STEP = pd.Timedelta("15min")
 HISTORY_MONTHS = 24          # getest: 18 en 24 maanden geven exact dezelfde setups als de backtest vanaf 2023
@@ -114,6 +114,8 @@ def scan(bars_by_market: dict, since: pd.Timestamp, until: pd.Timestamp, rows_fo
     signals, missed = [], []
     for name in PRESETS:
         sel = win[preset_mask(win, name)]
+        if name in GESTOPT:                                   # gestopte setup: geen nieuwe signalen meer
+            sel = sel[sel.t_sig < GESTOPT[name]]
         for _, r in sel.sort_values("t_sig", kind="stable").iterrows():
             sg = signal_from_row(r, name)
             (signals if r["status"] in OPEN_STATUS else missed).append(sg)

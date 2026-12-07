@@ -22,6 +22,7 @@ from flask import Flask, abort, redirect, request, session
 
 from katsu.live.broker import server_to_be
 from katsu.live.scan import SETUPS
+from katsu.presets import GESTOPT
 
 COLORS = {"Test #1 (FVG)": "#D9519A", "AMD-extra (#386)": "#8F6BF2", "Zone GBPUSD": "#189CBB"}   # gevalideerd (dataviz)
 NAMES = {"Test #1 (FVG)": "Test #1", "AMD-extra (#386)": "AMD", "Zone GBPUSD": "Zone"}
@@ -304,6 +305,25 @@ def order_item(o, cur, live=None):
             f"<div class='meta'>{e(lab)} · signaal {be(o['t_sig'])} · geldig tot {e(until)} · {o['lot']:.2f} lot</div></div></div>")
 
 
+STOPPED_CODES = {SETUPS[n][0] for n in GESTOPT}             # korte codes van gestopte setups (AMD)
+NOT_DONE_WHY = {"geblokkeerd": "geblokkeerd", "geweigerd": "geweigerd door MT5",
+                "geannuleerd": "geannuleerd", "gemist": "gemist", "wacht": "wachtte nog", "log": "stand loggen"}
+
+
+def not_done(control: dict, orders: list) -> list[dict]:
+    """Trades die de backtest nam maar MT5 niet (controle: 'alleen backtest'), zonder gestopte setups.
+    Alleen ter info: ze tellen nooit mee in de winst (besluit Gitchi 7 dec 2026)."""
+    by_key = {o.get("key"): o for o in orders}
+    out = []
+    for t in (control or {}).get("trades", []):
+        if t.get("status") != "alleen backtest" or t.get("setup") in STOPPED_CODES:
+            continue
+        o = by_key.get(t["key"])
+        why = NOT_DONE_WHY.get(o["state"], o["state"]) if o else "geen order live (KATSU stond stil of signaal gemist)"
+        out.append({**t, "waarom": why})
+    return out
+
+
 def summary_table(rows, cur):
     head = ["", "trades", "W/V", "winrate", "gem.", "totaal", "pips", "winst", "verlies", "netto"]
     body = ""
@@ -321,7 +341,7 @@ def summary_table(rows, cur):
 
 AN_SERIES = (("echt", "Live · echte trades", "#D9519A", ""), ("schaduw", "Live · schaduw", "#8F6BF2", ""),
              ("2025_26", "Historiek 2025–26", "#189CBB", ""), ("voor_2025", "Historiek vóór 2025", "#9C93C2", "5 4"))
-AN_SETUPS = (("T1", "Test #1"), ("AMD", "AMD"), ("ZONE", "Zone"))
+AN_SETUPS = (("T1", "Test #1"), ("ZONE", "Zone"))          # AMD gestopt (besluit Gitchi 7 dec 2026)
 AN_MIN = 30
 
 
@@ -519,7 +539,8 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
         pending = [o for o in orders if o["state"] in ("geplaatst", "wacht")]
         # gelogde signalen alleen in de stand loggen (stand orders: verwarrend, besluit Gitchi 5 nov 2026)
         recent_log = [o for o in orders if o["state"] == "log"][-5:][::-1] if s.get("mode") == "loggen" else []
-        hero = (f"<section class='card hero'><div class='row'><div><div class='k'>netto totaal</div>"
+        hero = (f"<section class='card hero'><div class='row'><div><div class='k'>netto totaal · "
+                f"{' + '.join(NAMES[n] for n in (month.get('setups') or {})) or 'actieve setups'}</div>"
                 f"<div class='big {tone(a.get('netto'))}'>{fM(a.get('netto'), cur)}</div></div>"
                 f"<div class='mono k' style='text-align:right'>{fR(a.get('totaal_R'), 1)}<br>{a.get('trades', 0)} trades · {fP(a.get('winrate'))}</div></div>"
                 f"{spark(_merge_curves(month.get('setups', {})))}</section>")
@@ -535,8 +556,20 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
             minis += (f"<div class='mini'><span class='k'>{NAMES[name]}</span><span class='mono {tone(st['netto'])}' "
                       f"style='font-weight:600;font-size:15px'>{fM(st['netto'], cur)}</span>"
                       f"<span class='meta mono'>{st['trades']} tr · {fP(st['winrate'])}</span></div>")
+        nd = not_done(s.get("control") or {}, orders)
+        nd_html = ""
+        if nd:
+            tot = sum(t["bt_R"] for t in nd if t.get("bt_R") is not None)
+            nd_html = ("<section class='card'><h2>Niet doorgegaan op MT5 · telt niet mee</h2><div class='tw'><table>"
+                       "<tr><th>signaal</th><th>trade</th><th>waarom niet</th><th>backtest</th></tr>"
+                       + "".join(f"<tr><td>{be(t['t_sig'])}</td><td>{e(t['setup'])} · {e(t['markt'])} · {e(t['richting'].lower())}</td>"
+                                 f"<td>{e(t['waarom'])}</td><td class='{tone(t.get('bt_R'))}'>{e(str(t.get('bt_uit') or '—'))} "
+                                 f"{fR(t.get('bt_R'))}</td></tr>" for t in nd[::-1])
+                       + f"</table></div><p class='meta'>Trades die de backtest wel nam maar die niet in MT5 gebeurden "
+                         f"(samen {fR(tot)}). Alleen ter info, om later een eerlijk beeld te hebben: het netto totaal "
+                         f"hierboven bevat alleen echte MT5-trades.</p></section>")
         body = (header(s) + banners(s, csrf()) + hero + chips + f"<section class='list'>{items}</section>"
-                + (f"<section class='grid3'>{minis}</section>" if minis else ""))
+                + (f"<section class='grid3'>{minis}</section>" if minis else "") + nd_html)
         return page("KATSU Live", body, "Nu", refresh=20)
 
     @app.route("/resultaten")
@@ -590,7 +623,10 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
                 f"<div class='kpi'><span class='v'>{min(n, 20)}/20</span><span class='k'>eerste 20 trades vergeleken</span></div>"
                 f"<div class='kpi'><span class='v' style='font-size:13px'>{e(verdict)}</span><span class='k'>oordeel</span></div></section>")
         rows = ""
+        hidden = [t for t in c.get("trades", []) if t.get("setup") in STOPPED_CODES]
         for t in c.get("trades", []):
+            if t.get("setup") in STOPPED_CODES:            # gestopte setup (AMD): niet meer tonen, telt wel mee
+                continue
             st = t["status"]
             cl = "pos" if st.startswith("gelijk") else ("" if st.startswith("stand loggen") else "neg")
             m = t["markt"]
@@ -613,7 +649,10 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
         body = (header(s) + head + f"<section class='card'><h2>Trade per trade: backtest ↔ MT5</h2>{table}"
                 f"<p class='meta'>Backtest = dezelfde code als de vooruit-test op de MT5-candles sinds de start ({be(c.get('start'))}). "
                 f"'Gelijk' = in beide, zelfde uitkomst (TP/SL/tijd) en minder dan 0,25R verschil. Slippage + = slechter dan de backtest. "
-                f"Laatst berekend: {be(s.get('control_time'))}.</p></section>" + only)
+                f"Laatst berekend: {be(s.get('control_time'))}."
+                + (f" De overeenkomst telt ook de {sum(1 for t in hidden if not t['status'].startswith('stand loggen'))} "
+                   f"trades van AMD (gestopt op 07-12) mee, want die zeggen iets over KATSU zelf; ze staan niet meer in de lijst."
+                   if hidden else "") + "</p></section>" + only)
         return page("KATSU Live — controle", body, "Controle")
 
     @app.route("/analyse")

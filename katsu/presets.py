@@ -30,6 +30,22 @@ PRESETS = {
 }
 
 
+# Gestopte setups (servertijd van de stop). Ze blijven in PRESETS voor de geschiedenis (backtest, historiek, analyse),
+# maar KATSU Live zoekt er geen signalen meer voor en ze tellen niet mee in de resultaten (docs/vooruittest_plan.md).
+GESTOPT = {
+    "AMD-extra (#386)": pd.Timestamp("2026-12-07 19:00"),     # besluit Gitchi 7 dec 2026: 9 trades, −7,9R, vóór trade 20
+}
+ACTIEF = [n for n in PRESETS if n not in GESTOPT]
+
+
+def stopped(name: str, t=None) -> bool:
+    """True als de setup gestopt is (op tijdstip t, servertijd; zonder t: nu al gestopt)."""
+    stop = GESTOPT.get(name)
+    if stop is None:
+        return False
+    return True if t is None else pd.Timestamp(t) >= stop
+
+
 def preset_mask(df: pd.DataFrame, name: str, markets: list[str] | None = None) -> np.ndarray:
     """True voor de rijen die bij de setup horen. markets=None: de vastgelegde markten van de setup."""
     p = PRESETS[name]

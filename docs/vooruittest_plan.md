@@ -36,6 +36,14 @@ afwijkingen tellen. Elke setup wordt **apart** beoordeeld.
 - Na 40 trades onder 0 → stoppen.
 - Pas na ±150 trades met ≥ +0,10R (en t ≥ 2) klein echt geld overwegen.
 
+### Besluiten tijdens de test
+- **7 dec 2026 — AMD-extra (#386) gestopt (besluit Gitchi), vóór trade 20.** Stand vooruit-test: 9 trades, 1 winst,
+  −7,92R (gem. −0,88R); demo −€266. Om bij trade 20 niet te stoppen was +1,92R over 11 trades nodig. Vanaf 07-12-2026
+  19:00 server zoekt KATSU geen AMD-signalen meer (`katsu/presets.GESTOPT`); AMD telt niet meer mee in de resultaten
+  en de vooruit-test ('algemeen' = Test #1 + Zone). De geschiedenis blijft bewaard. Eerlijk vastgelegd: dit is een
+  vroege stop buiten de regel van 20 trades; de andere twee setups lopen ongewijzigd verder. Het demoverlies van AMD
+  (−€266) trekt Gitchi aan het einde van de demo zelf af.
+
 ## 6. Proefrun
 Om het rapport te tonen: september 2026 (oude data, telt niet): 22 trades, winrate 50%, +0,08R gemiddeld.
 Komt overeen met het dashboard (verschil = Gitchi's 6 screenshotdagen, die het dashboard voor 2025–26 weglaat).

@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from katsu.dashboard_calc import clustered_t, one_at_a_time, usd
-from katsu.presets import PRESETS, preset_mask
+from katsu.presets import GESTOPT, PRESETS, preset_mask
 import scripts.dashboard_build as DB
 from scripts.dashboard_amd import amd_rows
 from scripts.dashboard_export import prepare
@@ -113,19 +113,25 @@ def alle_leeg(df):
 
 def report(df, start, end, label):
     setups = {name: setup_trades(df, name) for name in PRESETS}
+    for name, stop in GESTOPT.items():                    # gestopte setup: alleen de trades van vóór de stop
+        setups[name] = setups[name][pd.to_datetime(setups[name]["t_sig"]) < stop]
     info = setup_trades(df, "Test #1 (FVG)", list(INFO_MARKETS)) if INFO_MARKETS else alle_leeg(df)
-    alle = pd.concat(setups.values(), ignore_index=True)
+    actief = [tr for name, tr in setups.items() if name not in GESTOPT]
+    alle = pd.concat(actief, ignore_index=True)            # 'algemeen' = alleen de setups die nog lopen
     rep = {"label": label, "start": str(start), "einde": str(end or df["data_einde"].max()),
            "lots": {m: LOTS[m] for m in ("EURUSD", "GBPUSD", "XAUUSD")}, "algemeen": summary(alle), "setups": {}, "info_test1_extra_markten": {}}
     for name, tr in setups.items():
         s = summary(tr)
         s["stopregel"] = stop_status(s["trades"], s["gem_R"] if s["gem_R"] is not None else 0)
+        if name in GESTOPT:
+            s["stopregel"] = f"gestopt op {GESTOPT[name]:%d-%m-%Y} (besluit Gitchi)"
+            s["gestopt"] = str(GESTOPT[name])
         s["per_pair"] = {m: summary(tr[tr.markt == m]) for m in PRESETS[name]["markt"]}
         rep["setups"][name] = s
     rep["info_test1_extra_markten"] = {m: summary(info[info.markt == m]) for m in INFO_MARKETS}
     cols = ["setup", "markt", "richting", "fill_time", "fill_px", "sl_px", "tp_px", "exit_time", "exit_px", "uitkomst",
             "r_net", "pips", "loopt"]
-    lijst = pd.concat([alle, info.assign(setup="Test #1 (info, " + info.markt + ")")], ignore_index=True)
+    lijst = pd.concat([*setups.values(), info.assign(setup="Test #1 (info, " + info.markt + ")")], ignore_index=True)
     lijst = lijst.sort_values("fill_time")[cols].copy()
     lijst["usd"] = usd(lijst.assign(**{"risk_pips": np.nan}), LOTS).round(2)
     rep["trades"] = json.loads(lijst.to_json(orient="records", date_format="iso"))

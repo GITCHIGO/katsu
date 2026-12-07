@@ -83,6 +83,32 @@ Taakplanner → **Basistaak maken** → naam "KATSU Live" → **Bij aanmelden** 
 - Beginnen in: `C:\katsu\code`
 Na een herstart van de VPS (bv. Windows-update) moet je één keer inloggen via RDP; dan starten MT5 en KATSU.
 
+### 8b. Herstart zonder jou (aanbevolen, stilstand 28 nov 2026)
+MT5 heeft een aangemeld bureaublad nodig, dus "uitvoeren ook als niemand aangemeld is" werkt niet. Wel:
+1. **Oorzaak nakijken:** Logboeken (Event Viewer) → Windows-logboeken → Systeem → *Huidig logboek filteren* →
+   gebeurtenis-ID's `1074, 6005, 6006, 6008, 41`. Bij 1074 staat wie/wat herstartte (bv. Windows Update).
+2. **Windows Update niet zelf laten herstarten:** Instellingen → Windows Update → actieve uren zo ruim mogelijk, of
+   updates op handmatig. Op Windows Server: `sconfig` → Windows Update-instellingen → *Handmatig*. Installeer dan
+   zelf updates in het weekend (markt dicht) en herstart bewust.
+3. **Automatisch aanmelden:** download **Autologon** van Microsoft (Sysinternals), start het, vul gebruikersnaam en
+   wachtwoord van de VPS zelf in en kies *Enable*. Windows bewaart het wachtwoord versleuteld. Na een herstart meldt
+   Windows zich aan en start de taak "KATSU Live" (bij aanmelden) MT5 en KATSU vanzelf. Zet MT5 ook in de map
+   *Opstarten* (shell:startup) als het nog niet automatisch opent.
+4. Test: herstart de VPS in het weekend en kijk na ±5 min of het dashboard weer bijwerkt.
+
+### 8c. Lotsize aanpassen (geen code)
+In `C:\katsu\config.toml`: `lots = { EURUSD = 0.10, GBPUSD = 0.10, XAUUSD = 0.01 }` (max. 1,0 per pair), bewaren,
+KATSU herstarten (restart.ps1). Een lopende trade houdt zijn lotsize; nieuwe orders krijgen de nieuwe. R-cijfers en de
+controle veranderen niet, alleen de bedragen.
+
+### 8d. Overstappen naar een live account
+1. Open bij IC Markets een live account van **hetzelfde type** als de demo (Raw: zelfde commissie en spread, anders
+   kloppen de R-cijfers niet).
+2. Log in MT5 in op het live account. Pas in `config.toml` login, wachtwoord en server aan en voeg toe:
+   onder `[mt5]` de regel `allow_live = true` (zonder die regel weigert KATSU een live account — bewuste beveiliging).
+3. Kies de lots bewust (8c). Herstart KATSU en kijk op het dashboard naar "live" in de kop.
+4. Wil je de demo ernaast laten lopen: dat vraagt een tweede KATSU en MT5 (bouwen, apart bespreken).
+
 ## 9. Na een week loggen → orders op demo
 1. Kijk samen met Claude naar **Controle** (signalen live ↔ backtest).
 2. Is alles in orde: zet in `C:\katsu\config.toml` `mode = "orders"`, stop KATSU (Ctrl+C) en start opnieuw (stap 7).

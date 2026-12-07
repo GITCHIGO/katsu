@@ -16,7 +16,7 @@ import pandas as pd
 
 from katsu.live.orders import PIP
 from katsu.live.scan import SETUPS, signal_from_row
-from katsu.presets import PRESETS, preset_mask
+from katsu.presets import ACTIEF, GESTOPT, PRESETS, preset_mask, stopped
 
 R_TOL = 0.25
 TIME_EXIT = {"MAX_DUUR", "EINDE_DAG", "EINDE_DATA"}
@@ -41,14 +41,16 @@ def summarize(rows: list[dict]) -> dict:
 
 def results(orders: list[dict], since: pd.Timestamp | None = None) -> dict:
     """orders: dicts (asdict van LiveOrder). since: alleen trades die sindsdien gesloten zijn."""
-    closed = _closed(orders)
+    closed = [o for o in _closed(orders) if o.get("setup") not in GESTOPT]    # gestopte setups tellen niet mee
+    orders = [o for o in orders if o.get("setup") not in GESTOPT]
     if since is not None:
         closed = [o for o in closed if pd.Timestamp(o["exit_time"]) >= since]
     closed.sort(key=lambda o: o["exit_time"])
     out = {"algemeen": summarize(closed), "setups": {},
            "lopend": sum(o.get("state") == "gevuld" for o in orders),
            "trades": closed[::-1]}
-    for name, p in PRESETS.items():
+    for name in ACTIEF:
+        p = PRESETS[name]
         rows = [o for o in closed if o["setup"] == name]
         s = summarize(rows)
         s["per_pair"] = {m: summarize([o for o in rows if o["market"] == m]) for m in p["markt"]}
@@ -85,10 +87,12 @@ def control(orders: list[dict], bars_by_market: dict, start: pd.Timestamp, rows_
             break
         sel = df[preset_mask(df, name)]
         for _, r in sel.iterrows():
-            bt_sig[signal_from_row(r, name).key] = r
+            if not stopped(name, r["t_sig"]):                # na de stop van een setup: niets meer te vergelijken
+                bt_sig[signal_from_row(r, name).key] = r
         for _, r in setup_trades(df, name).iterrows():
-            bt_tr[signal_from_row(r, name).key] = r
-    live = {o["key"]: o for o in orders if pd.Timestamp(o["t_sig"]) >= start}
+            if not stopped(name, r["t_sig"]):
+                bt_tr[signal_from_row(r, name).key] = r
+    live = {o["key"]: o for o in orders if pd.Timestamp(o["t_sig"]) >= start and not stopped(o.get("setup", ""), o["t_sig"])}
     both = set(bt_sig) & set(live)
     union = set(bt_sig) | set(live)
     res["signalen"] = {"backtest": len(bt_sig), "live": len(live), "gelijk": len(both),
