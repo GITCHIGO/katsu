@@ -158,7 +158,7 @@ Daarna KATSU herstarten. Open orders en trades blijven bij MT5 staan (met SL en 
 
 ## 12. Terugvallen als een update misloopt
 Voor elke update maakt `update.ps1` een kopie van de toestand in `C:\katsu\backup\<datum>`.
-Loopt er na een update iets mis, zet dan de laatste stabiele code terug (back-up-tak `stabiel-2026-11-29`):
+Loopt er na een update iets mis, zet dan de laatste stabiele code terug (back-up-tak `stabiel-2026-12-07` = de versie met KATSU Analyse die tot 7 dec draaide; de oudere tak `stabiel-2026-11-29` bestaat nog):
 ```
 irm https://raw.githubusercontent.com/GITCHIGO/katsu/main/deploy/terugval.ps1 | iex
 ```
