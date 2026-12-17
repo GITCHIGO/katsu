@@ -188,6 +188,14 @@ def page(title, body, tab=None, refresh=None):
             f"</head><body><main>{body}</main>{nav}</body></html>")
 
 
+def mode_tag(mode) -> str:
+    """Stand bovenaan elke pagina (besluit Gitchi 17 dec 2026: KATSU stond 9 dagen ongemerkt op loggen)."""
+    if mode == "orders":
+        return "<b style='color:var(--good,#5be3a5)'>orders</b>"
+    return (f"<b style='color:#fff;background:#d9534f;padding:1px 8px;border-radius:8px'>"
+            f"{e(str(mode or '?')).upper()} · geen orders naar MT5</b>")
+
+
 def header(s: dict, csrf: str | None = None):
     ok = s.get("connected")
     acc = s.get("account") or {}
@@ -199,7 +207,7 @@ def header(s: dict, csrf: str | None = None):
         left = f" · volgende {sec // 60:02d}:{sec % 60:02d}"
     st = (f"<span style='white-space:nowrap'><span class='dot {'off' if not ok else ''}' style='display:inline-block;margin-right:6px'></span>"
           f"{'verbonden' if ok else 'NIET verbonden'}</span> · {kind} "
-          f"#{e(str(acc.get('login', '—')))} · scan {be(s.get('last_scan_done'), '%H:%M')}{left}")
+          f"#{e(str(acc.get('login', '—')))} · {mode_tag(s.get('mode'))} · scan {be(s.get('last_scan_done'), '%H:%M')}{left}")
     return (f"<header><div style='display:grid;gap:4px;min-width:0'><span class='brand'>katsu live</span>"
             f"<span class='status'>{st}</span></div><a class='stop' href='/noodknop' aria-label='Noodknop: alles stoppen'>STOP</a></header>")
 
@@ -207,8 +215,8 @@ def header(s: dict, csrf: str | None = None):
 def banners(s, csrf):
     out = ""
     if s.get("mode") == "loggen":
-        out += ("<div class='banner'>Stand <b>loggen</b>: KATSU zoekt setups en meldt ze, maar stuurt <b>geen orders</b> "
-                "naar MT5 (eerste week, spec §7.5).</div>")
+        out += ("<div class='banner red'>Stand <b>loggen</b>: KATSU zoekt setups en meldt ze, maar stuurt <b>geen orders</b> "
+                "naar MT5. Bedoeld? Zo niet: zet in C:\\katsu\\config.toml <code>mode = \"orders\"</code> en herstart KATSU.</div>")
     if s.get("paused"):
         out += (f"<div class='banner red'><b>Gepauzeerd</b> (noodknop). Er worden geen nieuwe orders geplaatst."
                 f"<form method='post' action='/hervat' style='margin-top:10px'><input type='hidden' name='csrf' value='{csrf}'>"

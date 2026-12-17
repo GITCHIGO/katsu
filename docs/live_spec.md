@@ -148,3 +148,7 @@ runner elk uur in een apart draadje schrijft. Verandert niets aan de strategie.
   backtest, bedrag = R × risico in geld bij de lots (MT5 `order_calc_profit`, dus een schatting, zonder echte
   slippage). Gemarkeerd als "stand loggen" en met een regel onder het totaal; ze staan dan niet meer bij "Niet
   doorgegaan". Het MT5-saldo bevat ze uiteraard niet. Code: `report.ONGELUK_LOGGEN`, `accidental_log_trades`.
+
+## Stand bovenaan (17 dec 2026, besluit Gitchi)
+De kop van elke pagina toont de stand: groen **orders**, of rood **LOGGEN · geen orders naar MT5**; de melding op de
+startpagina is bij loggen rood en zegt hoe je het herstelt. Aanleiding: KATSU stond van 8 tot 17 dec ongemerkt op loggen.

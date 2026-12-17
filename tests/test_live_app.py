@@ -416,3 +416,20 @@ def test_stand_loggen_per_ongeluk_telt_mee_als_backtest_trade():
     r = results([closed("Test #1 (FVG)", "EURUSD", 21.5, 1.94, 22.2, "2026-12-01 12:00")] + virt)
     assert r["algemeen"]["trades"] == 2 and r["algemeen"]["netto"] == pytest.approx(21.5 + 46.50, abs=0.02)
     assert r["setups"]["Test #1 (FVG)"]["per_pair"]["XAUUSD"]["trades"] == 1
+
+
+def test_stand_staat_bovenaan_en_loggen_is_rood(client):
+    c, snap = client
+    c.post("/login", data={"pw": "een-lang-wachtwoord"})
+    s = snap.get()
+    s.update(mode="orders")
+    snap.set(s)
+    html = c.get("/").get_data(as_text=True)
+    assert ">orders</b>" in html and "geen orders naar MT5" not in html
+    s.update(mode="loggen")
+    snap.set(s)
+    for page in ("/", "/resultaten", "/controle"):
+        html = c.get(page).get_data(as_text=True)
+        assert "LOGGEN · geen orders naar MT5" in html                   # in de kop van elke pagina
+    html = c.get("/").get_data(as_text=True)
+    assert "banner red'>Stand <b>loggen</b>" in html and 'mode = "orders"' in html
