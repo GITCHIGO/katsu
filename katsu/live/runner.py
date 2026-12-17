@@ -237,6 +237,7 @@ class Runner:
             "results_month": results(orders + virt, since=now.normalize().replace(day=1)),
             "results_all": results(orders + virt),
             "virtueel": virt,
+            "states": {o["key"]: o["state"] for o in orders},        # voor 'Niet doorgegaan': reden per signaal
             "control": self.control, "control_time": None if self.control_time is None else str(self.control_time),
             "errors": self.errors,
         })

@@ -366,9 +366,9 @@ def test_startpagina_niet_doorgegaan_en_geen_amd(client):
         {"key": "kw", "setup": "T1", "markt": "EURUSD", "t_sig": "2026-10-22 09:15", "richting": "LONG", "bt_fill": 1.1,
          "bt_uit": "SL", "bt_R": -1.0, "live_fill": None, "live_uit": None, "live_R": None, "slippage_pips": None, "commissie": None, "swap": None, "status": "stand loggen (telt niet mee)"}], "overeenkomst": 0.5, "n_trades": 2, "n_gelijk": 1}
     s = snap.get()
-    s.update(results_all=results(orders), control=ctrl, orders=orders)
+    s.update(results_all=results(orders), control=ctrl, orders=orders[:2], states={"kb": "geblokkeerd"})
     snap.set(s)
-    html = c.get("/").get_data(as_text=True)
+    html = c.get("/").get_data(as_text=True)          # 'orders' in de snapshot bevat de geblokkeerde order niet
     assert "netto totaal · Test #1 + Zone" in html and "+€21,50" in html and "−€70" not in html
     assert "Niet doorgegaan op MT5" in html and "geblokkeerd" in html and "+1.80R" in html
     assert ">AMD<" not in html

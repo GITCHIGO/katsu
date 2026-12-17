@@ -313,12 +313,14 @@ NOT_DONE_WHY = {"geblokkeerd": "geblokkeerd", "geweigerd": "geweigerd door MT5",
 LOGWEEK_END = "2026-10-28"        # de bewuste logweek (21–28 okt): die signalen horen hier niet bij
 
 
-def not_done(control: dict, orders: list, counted=()) -> list[dict]:
+def not_done(control: dict, orders: list, counted=(), states: dict | None = None) -> list[dict]:
     """Trades die de backtest nam maar MT5 niet (controle: 'alleen backtest', of signalen uit de stand loggen na de
     logweek, bv. 8–17 dec 2026), zonder gestopte setups. Alleen ter info: ze tellen nooit mee in de winst
     (besluiten Gitchi 7 en 17 dec 2026)."""
     from katsu.live.report import LOG_STATUS
-    by_key = {o.get("key"): o for o in orders}
+    states = dict(states or {})
+    for o in orders:
+        states.setdefault(o.get("key"), o.get("state"))
     out = []
     for t in (control or {}).get("trades", []):
         st = t.get("status")
@@ -331,8 +333,8 @@ def not_done(control: dict, orders: list, counted=()) -> list[dict]:
             continue
         if st != "alleen backtest":
             continue
-        o = by_key.get(t["key"])
-        why = NOT_DONE_WHY.get(o["state"], o["state"]) if o else "geen order live (KATSU stond stil of signaal gemist)"
+        state = states.get(t["key"])
+        why = NOT_DONE_WHY.get(state, state) if state else "geen order live (KATSU stond stil of signaal gemist)"
         out.append({**t, "waarom": why})
     return out
 
@@ -573,7 +575,7 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
             minis += (f"<div class='mini'><span class='k'>{NAMES[name]}</span><span class='mono {tone(st['netto'])}' "
                       f"style='font-weight:600;font-size:15px'>{fM(st['netto'], cur)}</span>"
                       f"<span class='meta mono'>{st['trades']} tr · {fP(st['winrate'])}</span></div>")
-        nd = not_done(s.get("control") or {}, orders, {v["key"] for v in s.get("virtueel") or []})
+        nd = not_done(s.get("control") or {}, orders, {v["key"] for v in s.get("virtueel") or []}, s.get("states"))
         nd_html = ""
         if nd:
             tot = sum(t["bt_R"] for t in nd if t.get("bt_R") is not None)
@@ -583,8 +585,8 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
                                  f"<td>{e(t['waarom'])}</td><td class='{tone(t.get('bt_R'))}'>{e(str(t.get('bt_uit') or '—'))} "
                                  f"{fR(t.get('bt_R'))}</td></tr>" for t in nd[::-1])
                        + f"</table></div><p class='meta'>Trades die de backtest wel nam maar die niet in MT5 gebeurden "
-                         f"(samen {fR(tot)}). Alleen ter info, om later een eerlijk beeld te hebben: het netto totaal "
-                         f"hierboven bevat alleen echte MT5-trades.</p></section>")
+                         f"(samen {fR(tot)}). Alleen ter info, om later een eerlijk beeld te hebben: ze tellen niet mee in "
+                         f"het netto totaal hierboven.</p></section>")
         body = (header(s) + banners(s, csrf()) + hero + chips + f"<section class='list'>{items}</section>"
                 + (f"<section class='grid3'>{minis}</section>" if minis else "") + nd_html)
         return page("KATSU Live", body, "Nu", refresh=20)
