@@ -141,5 +141,10 @@ runner elk uur in een apart draadje schrijft. Verandert niets aan de strategie.
   "alleen backtest"), met de reden (geblokkeerd, geweigerd, gemist, …) en de backtest-uitkomst. Alleen ter info,
   om later een eerlijk beeld te hebben; nooit in de winst.
   - 17 dec 2026 (wens Gitchi): ook de signalen uit de stand loggen ná de logweek (vanaf 28-10) staan erin, met reden
-    "stand loggen (geen order naar MT5)". Aanleiding: KATSU stond van 8 dec 21:05 tot de herstel per ongeluk op
-    "loggen" (config.toml). De bewuste logweek (21–28 okt) blijft eruit.
+    "stand loggen (geen order naar MT5)". De bewuste logweek (21–28 okt) blijft eruit.
+- **Stand loggen per ongeluk telt mee (besluit Gitchi 17 dec 2026).** KATSU stond van 8 dec 21:05 BE tot het herstel
+  op "loggen" door een fout in config.toml, zonder dat Gitchi het wist. De backtest-trades van die signalen tellen
+  mee in alle resultaten (netto totaal, per setup, per pair, Resultaten), alsof ze live gebeurd waren: R uit de
+  backtest, bedrag = R × risico in geld bij de lots (MT5 `order_calc_profit`, dus een schatting, zonder echte
+  slippage). Gemarkeerd als "stand loggen" en met een regel onder het totaal; ze staan dan niet meer bij "Niet
+  doorgegaan". Het MT5-saldo bevat ze uiteraard niet. Code: `report.ONGELUK_LOGGEN`, `accidental_log_trades`.

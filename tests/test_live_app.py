@@ -64,7 +64,8 @@ def test_logbook_newest_first(tmp_path):
 
 def closed(setup, market, net, r, pips, t):
     return {"setup": setup, "market": market, "state": "gesloten", "net": net, "r_net": r, "pips": pips,
-            "exit_time": t, "key": f"{setup}|{market}|{t}|LONG|1", "t_sig": t}
+            "exit_time": t, "key": f"{setup}|{market}|{t}|LONG|1", "t_sig": t, "direction": "LONG",
+            "fill_px": 1.1, "exit_px": 1.1, "exit_reason": "TP"}
 
 
 def test_results_hand():
@@ -374,5 +375,44 @@ def test_startpagina_niet_doorgegaan_en_geen_amd(client):
     assert "stand loggen (geen order naar MT5)" in html and "+2.00R" in html      # 10-12: stand loggen per ongeluk
     assert "22-10" not in html.split("Niet doorgegaan")[1]                        # de bewuste logweek niet
     assert "+€21,50" in html                                                      # totaal blijft alleen echte trades
+    # stand loggen per ongeluk telt mee (17 dec): dan staat hij niet meer bij 'niet doorgegaan', wel bij het totaal
+    v = {"key": "kl", "setup": "Test #1 (FVG)", "market": "XAUUSD", "direction": "SHORT", "state": "gesloten",
+         "virtueel": True, "r_net": 2.0, "net": 46.5, "exit_time": "2026-12-10 09:00", "fill_px": 3820.25,
+         "exit_px": 3770.03, "exit_reason": "TP", "pips": 502.2, "commission": 0.0, "swap": 0.0}
+    s = snap.get()
+    s.update(results_all=results(orders + [v]), virtueel=[v])
+    snap.set(s)
+    html = c.get("/").get_data(as_text=True)
+    assert "+€68,00" in html and "Incl. 1 trade(s) uit de stand loggen per ongeluk" in html
+    assert "stand loggen (geen order naar MT5)" not in html
+    assert "· stand loggen" in c.get("/resultaten").get_data(as_text=True)
     ctl = c.get("/controle").get_data(as_text=True)
     assert "<td>AMD</td>" not in ctl and "AMD (gestopt op 07-12)" in ctl          # AMD-rij verborgen, telt wel mee
+
+
+def test_stand_loggen_per_ongeluk_telt_mee_als_backtest_trade():
+    """Besluit Gitchi 17 dec 2026: signalen uit de stand loggen vanaf 08-12 22:00 server tellen mee in het totaal,
+    met de R van de backtest en bedrag = R × risico in geld (MT5). Logweek (okt) en lopende trades niet."""
+    from katsu.live.report import accidental_log_trades
+    key = "Test #1 (FVG)|XAUUSD|2026-12-10 02:30|SHORT|3820.254720"
+    ctrl = {"trades": [
+        {"key": key, "setup": "T1", "markt": "XAUUSD", "t_sig": "2026-12-10 02:30", "richting": "SHORT",
+         "bt_fill": 3820.25, "bt_sl": 3845.36, "bt_uit": "TP", "bt_R": 2.0, "bt_exit": "2026-12-10 09:00",
+         "bt_exit_px": 3770.03, "status": "stand loggen (telt niet mee)"},
+        {"key": "Test #1 (FVG)|EURUSD|2026-12-17 11:45|LONG|1.1", "setup": "T1", "markt": "EURUSD", "t_sig": "2026-12-17 11:45",
+         "richting": "LONG", "bt_fill": 1.1, "bt_sl": 1.099, "bt_uit": "loopt", "bt_R": None, "bt_exit": None,
+         "status": "stand loggen (telt niet mee)"},
+        {"key": "Test #1 (FVG)|EURUSD|2026-10-22 09:15|LONG|1.1", "setup": "T1", "markt": "EURUSD", "t_sig": "2026-10-22 09:15",
+         "richting": "LONG", "bt_fill": 1.1, "bt_sl": 1.099, "bt_uit": "SL", "bt_R": -1.0, "bt_exit": "2026-10-22 12:00",
+         "status": "stand loggen (telt niet mee)"}]}
+    orders = [{"key": key, "lot": 0.01, "state": "log"}]
+    # risico: 0,01 lot goud, 25,11 $ afstand = 25,11 $ -> in EUR (koers 1,08 als voorbeeld) = 23,25
+    virt = accidental_log_trades(ctrl, orders, lambda m, d, lot, px, sl: -abs(px - sl) * lot * 100 / 1.08)
+    assert len(virt) == 1
+    v = virt[0]
+    assert v["virtueel"] and v["state"] == "gesloten" and v["r_net"] == 2.0
+    assert v["risk_money"] == pytest.approx(23.25, abs=0.01) and v["net"] == pytest.approx(46.50, abs=0.02)
+    assert v["pips"] == pytest.approx((3820.25 - 3770.03) / 0.1)       # short: winst = fill - exit, goud-pip 0,1
+    r = results([closed("Test #1 (FVG)", "EURUSD", 21.5, 1.94, 22.2, "2026-12-01 12:00")] + virt)
+    assert r["algemeen"]["trades"] == 2 and r["algemeen"]["netto"] == pytest.approx(21.5 + 46.50, abs=0.02)
+    assert r["setups"]["Test #1 (FVG)"]["per_pair"]["XAUUSD"]["trades"] == 1

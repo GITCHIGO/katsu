@@ -63,6 +63,14 @@ def results(orders: list[dict], since: pd.Timestamp | None = None) -> dict:
     return out
 
 
+def _f(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if np.isnan(x) else x
+
+
 def _exit_kind(x):
     if x is None or (isinstance(x, float) and np.isnan(x)):
         return None
@@ -70,6 +78,47 @@ def _exit_kind(x):
 
 
 LOG_STATUS = "stand loggen (telt niet mee)"
+
+# Stand loggen PER ONGELUK (besluit Gitchi 17 dec 2026): KATSU stond vanaf 8 dec 21:05 BE op "loggen" door een fout in
+# config.toml, zonder dat Gitchi het wist. De backtest-trades van die signalen tellen mee in de resultaten, alsof ze live
+# gebeurd waren (R uit de backtest; bedrag = R × risico in geld bij de lots, door MT5 uitgerekend = schatting).
+# Ze zijn gemarkeerd met virtueel = True. Einde = None: geldt tot KATSU weer in de stand orders draait (dan komen er
+# geen gelogde signalen meer bij).
+ONGELUK_LOGGEN = (pd.Timestamp("2026-12-08 22:00"), None)
+
+
+def accidental_log_trades(control: dict, orders: list[dict], risk_money, lots: dict | None = None) -> list[dict]:
+    """Pseudo-trades (state 'gesloten', virtueel=True) voor backtest-trades van signalen uit de stand loggen per
+    ongeluk. risk_money(market, direction, lot, price, sl) -> bedrag op het spel (MT5 order_calc_profit)."""
+    start, end = ONGELUK_LOGGEN
+    by_key = {o.get("key"): o for o in orders}
+    out = []
+    for t in (control or {}).get("trades", []):
+        if t.get("status") != LOG_STATUS or t.get("bt_R") is None or not t.get("bt_exit"):
+            continue
+        ts = pd.Timestamp(t["t_sig"])
+        if ts < start or (end is not None and ts >= end):
+            continue
+        setup = t["key"].split("|")[0]
+        if setup in GESTOPT:
+            continue
+        o = by_key.get(t["key"]) or {}
+        lot = o.get("lot") or (lots or {}).get(t["markt"])
+        sl = t.get("bt_sl") or o.get("sl")
+        try:
+            risk = abs(float(risk_money(t["markt"], t["richting"], lot, t["bt_fill"], sl)))
+        except Exception:
+            risk = None
+        if not risk:
+            continue
+        sgn = 1 if t["richting"] == "LONG" else -1
+        out.append({"id": "virtueel-" + t["key"], "key": t["key"], "setup": setup, "market": t["markt"],
+                    "direction": t["richting"], "state": "gesloten", "virtueel": True,
+                    "t_sig": t["t_sig"], "fill_px": t["bt_fill"], "exit_px": t.get("bt_exit_px"),
+                    "exit_time": t["bt_exit"], "exit_reason": t["bt_uit"], "r_net": float(t["bt_R"]),
+                    "net": round(float(t["bt_R"]) * risk, 2), "risk_money": round(risk, 2), "commission": 0.0, "swap": 0.0,
+                    "pips": None if t.get("bt_exit_px") is None else sgn * (t["bt_exit_px"] - t["bt_fill"]) / PIP[t["markt"]]})
+    return out
 
 
 def control(orders: list[dict], bars_by_market: dict, start: pd.Timestamp, rows_for=None, setup_trades=None) -> dict:
@@ -109,7 +158,9 @@ def control(orders: list[dict], bars_by_market: dict, start: pd.Timestamp, rows_
         if b is not None:
             lopend = b["uitkomst"] == "EINDE_DATA"
             row.update(bt_fill=float(b["fill_px"]), bt_uit="loopt" if lopend else b["uitkomst"],
-                       bt_R=None if lopend else float(b["r_net"]))
+                       bt_R=None if lopend else float(b["r_net"]), bt_sl=_f(b.get("sl_px")),
+                       bt_exit=None if lopend or b.get("exit_time") is None else str(b.get("exit_time")),
+                       bt_exit_px=None if lopend else _f(b.get("exit_px")))
         if o is not None:
             row.update(live_fill=o["fill_px"], live_uit="loopt" if o["state"] == "gevuld" else o.get("exit_reason"),
                        live_R=o.get("r_net"), commissie=o.get("commission"), swap=o.get("swap"))

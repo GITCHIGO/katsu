@@ -217,6 +217,12 @@ class Runner:
                     p = tk.bid if o["direction"] == "LONG" else tk.ask
                     live_r[o["id"]] = (1 if o["direction"] == "LONG" else -1) * (p - o["fill_px"]) / o["risk_px"]
         today = now.normalize()
+        virt = []
+        try:                                                # stand loggen per ongeluk (besluit Gitchi 17 dec 2026)
+            from katsu.live.report import accidental_log_trades
+            virt = accidental_log_trades(self.control, orders, self.broker.risk_money, self.cfg.lots)
+        except Exception:
+            virt = []
         self.snap.set({
             "now": str(now), "connected": self.connected, "mode": self.cfg.mode, "paused": self.mgr.paused,
             "account": None if self.account is None else asdict(self.account),
@@ -228,8 +234,9 @@ class Runner:
             "live_r": live_r,
             "closed_today": sum(o["state"] == "gesloten" and o.get("exit_time") and pd.Timestamp(o["exit_time"]) >= today
                                 for o in orders),
-            "results_month": results(orders, since=now.normalize().replace(day=1)),
-            "results_all": results(orders),
+            "results_month": results(orders + virt, since=now.normalize().replace(day=1)),
+            "results_all": results(orders + virt),
+            "virtueel": virt,
             "control": self.control, "control_time": None if self.control_time is None else str(self.control_time),
             "errors": self.errors,
         })

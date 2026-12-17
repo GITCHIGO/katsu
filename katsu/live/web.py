@@ -313,7 +313,7 @@ NOT_DONE_WHY = {"geblokkeerd": "geblokkeerd", "geweigerd": "geweigerd door MT5",
 LOGWEEK_END = "2026-10-28"        # de bewuste logweek (21–28 okt): die signalen horen hier niet bij
 
 
-def not_done(control: dict, orders: list) -> list[dict]:
+def not_done(control: dict, orders: list, counted=()) -> list[dict]:
     """Trades die de backtest nam maar MT5 niet (controle: 'alleen backtest', of signalen uit de stand loggen na de
     logweek, bv. 8–17 dec 2026), zonder gestopte setups. Alleen ter info: ze tellen nooit mee in de winst
     (besluiten Gitchi 7 en 17 dec 2026)."""
@@ -325,6 +325,8 @@ def not_done(control: dict, orders: list) -> list[dict]:
         if t.get("setup") in STOPPED_CODES:
             continue
         if st == LOG_STATUS and str(t.get("t_sig", "")) >= LOGWEEK_END:
+            if t.get("key") in counted:                  # telt al mee in het totaal (stand loggen per ongeluk)
+                continue
             out.append({**t, "waarom": "stand loggen (geen order naar MT5)"})
             continue
         if st != "alleen backtest":
@@ -554,7 +556,11 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
                 f"{' + '.join(NAMES[n] for n in (month.get('setups') or {})) or 'actieve setups'}</div>"
                 f"<div class='big {tone(a.get('netto'))}'>{fM(a.get('netto'), cur)}</div></div>"
                 f"<div class='mono k' style='text-align:right'>{fR(a.get('totaal_R'), 1)}<br>{a.get('trades', 0)} trades · {fP(a.get('winrate'))}</div></div>"
-                f"{spark(_merge_curves(month.get('setups', {})))}</section>")
+                f"{spark(_merge_curves(month.get('setups', {})))}"
+                + (lambda v: (f"<p class='meta'>Incl. {len(v)} trade(s) uit de stand loggen per ongeluk (vanaf 08-12): "
+                              f"{fR(sum(x['r_net'] for x in v))} · ±{fM(sum(x['net'] for x in v), cur)} (backtest, bedrag "
+                              f"geschat). Niet in MT5 gebeurd.</p>") if v else "")(s.get("virtueel") or [])
+                + "</section>")
         chips = (f"<div class='chips'><span class='chip'>Orders {len(pending)}</span><span class='chip'>Lopend {len(running)}</span>"
                  f"<span class='chip'>Vandaag gesloten {s.get('closed_today', 0)}</span></div>")
         items = "".join(order_item(o, cur, live) for o in running) + "".join(order_item(o, cur) for o in pending)
@@ -567,7 +573,7 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
             minis += (f"<div class='mini'><span class='k'>{NAMES[name]}</span><span class='mono {tone(st['netto'])}' "
                       f"style='font-weight:600;font-size:15px'>{fM(st['netto'], cur)}</span>"
                       f"<span class='meta mono'>{st['trades']} tr · {fP(st['winrate'])}</span></div>")
-        nd = not_done(s.get("control") or {}, orders)
+        nd = not_done(s.get("control") or {}, orders, {v["key"] for v in s.get("virtueel") or []})
         nd_html = ""
         if nd:
             tot = sum(t["bt_R"] for t in nd if t.get("bt_R") is not None)
@@ -605,8 +611,9 @@ def make_app(snap: Snapshot, password: str, secret: str, logbook=None, agent: di
         rows = "".join(
             f"<tr><td>{be(o['exit_time'])}</td><td>{NAMES[o['setup']]}</td><td>{o['market']}</td><td>{o['direction']}</td>"
             f"<td>{px(o['market'], o['fill_px'])}</td><td>{px(o['market'], o['exit_px'])}</td><td>{e(str(o.get('exit_reason')))}</td>"
-            f"<td class='{tone(o['r_net'])}'>{fR(o['r_net'])}</td><td class='{tone(o['pips'])}'>{o['pips']:+.1f}</td>"
-            f"<td class='{tone(o['net'])}'>{fM(o['net'], cur)}</td></tr>" for o in trades[:100])
+            f"<td class='{tone(o['r_net'])}'>{fR(o['r_net'])}</td><td class='{tone(o['pips'])}'>{(o['pips'] or 0):+.1f}</td>"
+            f"<td class='{tone(o['net'])}'>{'±' if o.get('virtueel') else ''}{fM(o['net'], cur)}"
+            f"{' · stand loggen' if o.get('virtueel') else ''}</td></tr>" for o in trades[:100])
         tl = ("<div class='tw'><table><tr><th>gesloten</th><th>setup</th><th>pair</th><th>richting</th><th>entry</th><th>uit</th>"
               f"<th>uitkomst</th><th>R</th><th>pips</th><th>netto</th></tr>{rows}</table></div>") if rows else "<div class='empty'>Nog geen gesloten trades.</div>"
         body = (header(s) + chips + kpis
