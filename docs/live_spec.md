@@ -140,3 +140,6 @@ runner elk uur in een apart draadje schrijft. Verandert niets aan de strategie.
 - Nieuw blok **"Niet doorgegaan op MT5 · telt niet mee"**: trades die de backtest nam maar MT5 niet (controle:
   "alleen backtest"), met de reden (geblokkeerd, geweigerd, gemist, …) en de backtest-uitkomst. Alleen ter info,
   om later een eerlijk beeld te hebben; nooit in de winst.
+  - 17 dec 2026 (wens Gitchi): ook de signalen uit de stand loggen ná de logweek (vanaf 28-10) staan erin, met reden
+    "stand loggen (geen order naar MT5)". Aanleiding: KATSU stond van 8 dec 21:05 tot de herstel per ongeluk op
+    "loggen" (config.toml). De bewuste logweek (21–28 okt) blijft eruit.

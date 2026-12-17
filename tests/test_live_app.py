@@ -359,7 +359,11 @@ def test_startpagina_niet_doorgegaan_en_geen_amd(client):
          "commissie": None, "swap": None, "status": "alleen backtest"},
         {"key": "ka", "setup": "AMD", "markt": "XAUUSD", "t_sig": "2026-12-03 11:00", "richting": "SHORT", "bt_fill": 1.0,
          "bt_uit": "SL", "bt_R": -1.0, "live_fill": 1.0, "live_uit": "SL", "live_R": -1.02, "slippage_pips": 0.0,
-         "commissie": -0.1, "swap": 0.0, "status": "gelijk"}], "overeenkomst": 0.5, "n_trades": 2, "n_gelijk": 1}
+         "commissie": -0.1, "swap": 0.0, "status": "gelijk"},
+        {"key": "kl", "setup": "T1", "markt": "XAUUSD", "t_sig": "2026-12-10 02:30", "richting": "SHORT", "bt_fill": 3820.25,
+         "bt_uit": "TP", "bt_R": 2.00, "live_fill": None, "live_uit": None, "live_R": None, "slippage_pips": None, "commissie": None, "swap": None, "status": "stand loggen (telt niet mee)"},
+        {"key": "kw", "setup": "T1", "markt": "EURUSD", "t_sig": "2026-10-22 09:15", "richting": "LONG", "bt_fill": 1.1,
+         "bt_uit": "SL", "bt_R": -1.0, "live_fill": None, "live_uit": None, "live_R": None, "slippage_pips": None, "commissie": None, "swap": None, "status": "stand loggen (telt niet mee)"}], "overeenkomst": 0.5, "n_trades": 2, "n_gelijk": 1}
     s = snap.get()
     s.update(results_all=results(orders), control=ctrl, orders=orders)
     snap.set(s)
@@ -367,5 +371,8 @@ def test_startpagina_niet_doorgegaan_en_geen_amd(client):
     assert "netto totaal · Test #1 + Zone" in html and "+€21,50" in html and "−€70" not in html
     assert "Niet doorgegaan op MT5" in html and "geblokkeerd" in html and "+1.80R" in html
     assert ">AMD<" not in html
+    assert "stand loggen (geen order naar MT5)" in html and "+2.00R" in html      # 10-12: stand loggen per ongeluk
+    assert "22-10" not in html.split("Niet doorgegaan")[1]                        # de bewuste logweek niet
+    assert "+€21,50" in html                                                      # totaal blijft alleen echte trades
     ctl = c.get("/controle").get_data(as_text=True)
-    assert "XAUUSD" not in ctl and "AMD (gestopt op 07-12)" in ctl
+    assert "<td>AMD</td>" not in ctl and "AMD (gestopt op 07-12)" in ctl          # AMD-rij verborgen, telt wel mee

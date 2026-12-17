@@ -310,13 +310,24 @@ NOT_DONE_WHY = {"geblokkeerd": "geblokkeerd", "geweigerd": "geweigerd door MT5",
                 "geannuleerd": "geannuleerd", "gemist": "gemist", "wacht": "wachtte nog", "log": "stand loggen"}
 
 
+LOGWEEK_END = "2026-10-28"        # de bewuste logweek (21–28 okt): die signalen horen hier niet bij
+
+
 def not_done(control: dict, orders: list) -> list[dict]:
-    """Trades die de backtest nam maar MT5 niet (controle: 'alleen backtest'), zonder gestopte setups.
-    Alleen ter info: ze tellen nooit mee in de winst (besluit Gitchi 7 dec 2026)."""
+    """Trades die de backtest nam maar MT5 niet (controle: 'alleen backtest', of signalen uit de stand loggen na de
+    logweek, bv. 8–17 dec 2026), zonder gestopte setups. Alleen ter info: ze tellen nooit mee in de winst
+    (besluiten Gitchi 7 en 17 dec 2026)."""
+    from katsu.live.report import LOG_STATUS
     by_key = {o.get("key"): o for o in orders}
     out = []
     for t in (control or {}).get("trades", []):
-        if t.get("status") != "alleen backtest" or t.get("setup") in STOPPED_CODES:
+        st = t.get("status")
+        if t.get("setup") in STOPPED_CODES:
+            continue
+        if st == LOG_STATUS and str(t.get("t_sig", "")) >= LOGWEEK_END:
+            out.append({**t, "waarom": "stand loggen (geen order naar MT5)"})
+            continue
+        if st != "alleen backtest":
             continue
         o = by_key.get(t["key"])
         why = NOT_DONE_WHY.get(o["state"], o["state"]) if o else "geen order live (KATSU stond stil of signaal gemist)"
