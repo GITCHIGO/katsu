@@ -71,8 +71,10 @@ def _swap_rate(ins: Instrument, long: bool) -> float:
     return max(rate, 0.0)                              # een swap-opbrengst telt nooit mee
 
 
-def simulate_pair(bars: pd.DataFrame, ins: Instrument, market: str) -> list[HATrade]:
-    """Alle H-A-trades van één pair op één doorlopende periode (bars = M15 of dagcandles, servertijd)."""
+def simulate_pair(bars: pd.DataFrame, ins: Instrument, market: str, entry_n: int = ENTRY_N, exit_n: int = EXIT_N,
+                  sl_atr: float = SL_ATR) -> list[HATrade]:
+    """Alle H-A-trades van één pair op één doorlopende periode (bars = M15 of dagcandles, servertijd).
+    De standaardwaarden zijn spec v0.1; andere waarden alleen voor de verkenningspagina."""
     d = M1(bars, ins)
     d1 = daily(bars)
     days = d1.index
@@ -84,7 +86,7 @@ def simulate_pair(bars: pd.DataFrame, ins: Instrument, market: str) -> list[HATr
     slip, tick = ins.slip, ins.tick
     trades: list[HATrade] = []
     pos = None                                          # (long, fill, sl, fi, signal_day)
-    t = ENTRY_N - 1
+    t = entry_n - 1
     while t < len(days):
         # ---- lopende positie: SL binnen de dag; kanaal-exit op de close ----
         if pos is not None:
@@ -101,8 +103,8 @@ def simulate_pair(bars: pd.DataFrame, ins: Instrument, market: str) -> list[HATr
                     trades.append(_close(market, long, sday, d, fi, k, fill, sl, px, "SL", ins))
                     pos, exited = None, True
                     break
-            if not exited and t >= EXIT_N:
-                ch_lo, ch_hi = lo[t - EXIT_N:t].min(), hi[t - EXIT_N:t].max()
+            if not exited and t >= exit_n:
+                ch_lo, ch_hi = lo[t - exit_n:t].min(), hi[t - exit_n:t].max()
                 if (long and cl[t] < ch_lo) or (not long and cl[t] > ch_hi):
                     if t + 1 < len(days):
                         k = first[t + 1]
@@ -122,8 +124,8 @@ def simulate_pair(bars: pd.DataFrame, ins: Instrument, market: str) -> list[HATr
                 pos = None
         # ---- nieuwe stop-orders voor dag t+1 ----
         if pos is None and t + 1 < len(days) and np.isfinite(atr[t]):
-            up = _round_tick(hi[t - ENTRY_N + 1:t + 1].max() + tick, tick)
-            dn = _round_tick(lo[t - ENTRY_N + 1:t + 1].min() - tick, tick)
+            up = _round_tick(hi[t - entry_n + 1:t + 1].max() + tick, tick)
+            dn = _round_tick(lo[t - entry_n + 1:t + 1].min() - tick, tick)
             ent = None
             for k in range(first[t + 1], last[t + 1]):
                 ask_h, ask_o = d.h[k] + d.sp[k], d.o[k] + d.sp[k]
@@ -137,7 +139,7 @@ def simulate_pair(bars: pd.DataFrame, ins: Instrument, market: str) -> list[HATr
             if ent is not None:
                 long, fill, k = ent
                 s = 1.0 if long else -1.0
-                sl = _round_tick(fill - s * SL_ATR * atr[t], tick)
+                sl = _round_tick(fill - s * sl_atr * atr[t], tick)
                 # vulcandle raakt ook de SL -> SL telt (voorzichtig)
                 in_bar = (d.lo[k] <= sl) if long else (d.h[k] + d.sp[k] >= sl)
                 if in_bar:

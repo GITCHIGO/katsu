@@ -140,3 +140,13 @@ def test_willekeurige_instap_zelfde_kosten_en_exit():
     assert len(tr) == 20
     assert all(t.risk == pytest.approx(4.0) for t in tr)           # SL = 2 × ATR(2)
     assert all(t.reden in ("SL", "KANAAL", "EINDE_PERIODE") for t in tr)
+
+
+def test_parameters_andere_waarden():
+    # zelfde scenario met SL 3 × ATR: SL = 101,01 − 6 = 95,01; uitkomst blijft de kanaal-exit
+    t = simulate_pair(bars(_long_scenario()), INS, "TEST", sl_atr=3.0)[0]
+    assert t.sl == pytest.approx(95.01) and t.reden == "KANAAL" and t.r_bruto == pytest.approx((98.4 - 101.01) / 6)
+    # exit-kanaal 20 dagen: close 98,5 < laagste low 20 d (99) -> ook kanaal-exit
+    assert simulate_pair(bars(_long_scenario()), INS, "TEST", exit_n=20)[0].reden == "KANAAL"
+    # instap-kanaal 10: eerste order pas als de ATR bestaat (dag 20), zelfde trade
+    assert simulate_pair(bars(_long_scenario()), INS, "TEST", entry_n=10)[0].fill == pytest.approx(101.01)
