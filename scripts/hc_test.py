@@ -112,6 +112,10 @@ def main(folder, data_dir, out_md):
               f"- Long/short in H-C: {int((hc.richting == 'long').sum())}/{int((hc.richting == 'short').sum())} "
               f"(Test #1: {int((base.richting == 'long').sum())}/{int((base.richting == 'short').sum())}).", ""]
         dec[p] = dict(delta=sh["gem"] - sb["gem"], hc=sh["gem"], base=sb["gem"])
+        od = Path(data_dir) / "ha"
+        od.mkdir(exist_ok=True)
+        hc[["markt", "richting", "t_sig", "fill_time", "exit_time", "uitkomst", "r_net", "trend60"]].to_csv(
+            od / f"hc_v0.1_{p.replace('–', '-')}.csv", index=False)
         for i in rng_pick.choice(len(hc), 5, replace=False):
             row = hc.iloc[i]
             twin = base[(base.markt == row.markt) & (base.t_sig == row.t_sig) & (base.richting == row.richting)]
