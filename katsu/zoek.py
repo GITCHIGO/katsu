@@ -134,3 +134,57 @@ def run_abc(df: pd.DataFrame, feats) -> tuple[list[str], str, list[dict]]:
                      f"{'houdt stand' if ok else ('verkenning' if (lab != 'C' and minn < 100) else 'houdt geen stand')} |")
             det.append(dict(richting=lab, minn=minn, sel=sel, zoek=a, controle=b, vooruit=v, N=tried, ok=ok))
     return L, verdict(c_ok, ab_ok), det
+
+
+# ---------------- Lus C (besluit Gitchi 29 dec 2026, v2: vervangt A/B/C) ----------------
+C_LEVELS = (100, 50)          # trades per jaar in het zoekjaar 2025
+
+
+def max_dd(df: pd.DataFrame) -> float:
+    if not len(df):
+        return 0.0
+    r = df.sort_values("fill").r.to_numpy(float)
+    c = np.cumsum(r)
+    return float((np.maximum.accumulate(np.r_[0.0, c])[1:] - c).max())
+
+
+def holds_c2(s26: dict, sv: dict) -> bool:
+    """2026: totaal R > 0, gem. ≥ +0,05R, t ≥ 2, beter dan de placebo; vooruit niet negatief (0 trades: geen veto)."""
+    return (s26["n"] > 0 and s26["tot"] > 0 and s26["m"] >= 0.05 and s26["t"] >= 2 and s26["m"] > s26["mp"]
+            and (sv["n"] == 0 or not (sv["m"] < 0)))
+
+
+def verdict_c2(ok100: bool, ok50: bool) -> str:
+    if ok100:
+        return "REGIME-KANDIDAAT"
+    if ok50:
+        return "REGIME-KANDIDAAT (zwakker)"
+    return "stoppen"
+
+
+def run_c(df: pd.DataFrame, feats) -> tuple[list[str], str, list[dict]]:
+    """Zoeken op 2025 (≥ 100 of ≥ 50 trades), dezelfde combinatie meten op 2026 en op de vooruit-periode."""
+    df = df.copy()
+    df["periode"] = period_of(df.fill_time).to_numpy()
+    S, T, V = (df[df.periode == p] for p in ("2025", "2026", "vooruit"))
+    L = ["| niveau | filters | 2025: trades · totaal R · gem. R · winrate | 2026: trades · totaal R · gem. R · winrate · t · "
+         "placebo · max DD | vooruit: trades · totaal R · gem. R | N | oordeel |", "|---|---|---|---|---|---|---|"]
+    ok = {}
+    det = []
+    for minn in C_LEVELS:
+        if len(S) < minn:
+            L.append(f"| {minn}+ | – | maar {len(S)} trades in 2025 | – | – | – | niet mogelijk |")
+            ok[minn] = False
+            continue
+        sel, tried = greedy(S, feats, minn)
+        a, b, v = (apply(x, sel) for x in (S, T, V))
+        sa, sb, sv = stats(a), stats(b), stats(v)
+        wr = lambda x: f"{(x.r > 0).mean():.0%}" if len(x) else "–"
+        ok[minn] = holds_c2(sb, sv)
+        fil = "; ".join(f"{k}: {', '.join(vs)}" for k, vs in sel.items()) or "geen"
+        vtxt = f"{sv['n']} · {sv['tot']:+.1f} · {sv['m']:+.3f}" + (" (aanwijzing, < 30)" if sv["n"] < 30 else "")
+        L.append(f"| {minn}+ | {fil} | {sa['n']} · {sa['tot']:+.1f} · {sa['m']:+.3f} · {wr(a)} | {sb['n']} · {sb['tot']:+.1f} · "
+                 f"{sb['m']:+.3f} · {wr(b)} · {sb['t']:+.2f} · {sb['mp']:+.3f} · {max_dd(b):.1f} | {vtxt} | {tried} | "
+                 f"{'houdt stand' if ok[minn] else 'houdt geen stand'} |")
+        det.append(dict(minn=minn, sel=sel, zoek=sa, test=sb, vooruit=sv, N=tried, ok=ok[minn], dd=max_dd(b)))
+    return L, verdict_c2(ok.get(100, False), ok.get(50, False)), det

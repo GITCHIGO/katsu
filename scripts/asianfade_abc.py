@@ -2,7 +2,7 @@
 Asian-range-fade v0.1 opnieuw volgens de werkwijze van 29 dec 2026 (docs/onderzoek_werkwijze.md): zelfde trades
 (scripts/asianfade_run.run), nu met de vooruit-periode tot de laatste candle en de 9 zoektochten C/A/B op EURUSD.
 
-Gebruik: python -m scripts.asianfade_abc <map met *_M15_tot_nu.pkl> <rapport.md>
+Gebruik: python -m scripts.asianfade_abc <map met *_M15_tot_nu.pkl> <rapport.md> [trades.csv]
 """
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ def main(m15_dir, out_md):
             rows += [r for r in run(bars, m, per, s0, s1, rng) if r["variant"] == "basis"]
     df = pd.DataFrame(rows)
     df["periode"] = period_of(df.fill_time).to_numpy()
+    if len(sys.argv) > 3:
+        df.to_csv(sys.argv[3], index=False)                 # trades incl. vooruit-periode
     last = pd.to_datetime(df.fill_time).max()
     L = ["# Asian-range-fade v0.1 · toets C/A/B (werkwijze 29 dec 2026)", "",
          f"Zelfde regels en trades als `docs/asian_fade_v0.1_resultaat.md`, nu met de vooruit-periode (10 okt – "

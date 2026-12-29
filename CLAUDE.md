@@ -15,7 +15,7 @@ Eigenaar: Gitchi. Communiceer in het Nederlands. Gitchi kan code niet zelf contr
 6. Alles in R, vast risico per trade (1%), dagstop −2R.
 7. Testplan ligt vooraf vast. Out-of-sample wordt maar één keer bekeken, nadat de spec bevroren is.
    Besluit Gitchi 12 okt 2026: 2025–2026 is nu verkenningsdata (dashboard). Out-of-sample = even maanden 2020–2024, daarna demo.
-   Besluit Gitchi 29 dec 2026 (strategieonderzoek Grok-team): toets C/A/B en oordeel volgens `docs/onderzoek_werkwijze.md` (hoofdtoets C: zoeken op 2025 → meten op 2026 + vooruit-periode). 2020–2024 blijft dicht.
+   Besluit Gitchi 29 dec 2026 (strategieonderzoek Grok-team, v2): alleen lus C volgens `docs/onderzoek_werkwijze.md` (zoeken op 2025 → meten op 2026 + vooruit-periode, niveaus 100+ en 50+ trades/jaar). 2010–2019 is geen eis meer; 2020–2024 blijft dicht. Logboek: `docs/lus_c_logboek.md`.
 8. Log alles: context, geblokkeerde signalen, echte broker-resultaten.
 9. Elke wijziging komt met tests (`pytest`); alle tests moeten slagen.
 

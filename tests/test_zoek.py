@@ -40,3 +40,21 @@ def test_lat_ab_en_oordeel():
     assert verdict(True, False) == "REGIME-KANDIDAAT"
     assert verdict(False, True).startswith("interessant")
     assert verdict(False, False) == "stoppen"
+
+
+from katsu.zoek import holds_c2, max_dd, verdict_c2
+
+
+def test_lus_c_lat_en_oordeel():
+    ok = dict(n=40, tot=4.0, m=0.10, t=2.2, mp=0.0)
+    assert holds_c2(ok, dict(n=10, m=0.02))
+    assert not holds_c2(ok, dict(n=10, m=-0.02))                                  # vooruit negatief
+    assert not holds_c2(dict(n=40, tot=4.0, m=0.10, t=1.9, mp=0.0), dict(n=0, m=float("nan")))
+    assert not holds_c2(dict(n=40, tot=4.0, m=0.10, t=2.2, mp=0.15), dict(n=0, m=float("nan")))
+    assert verdict_c2(True, True) == "REGIME-KANDIDAAT" and verdict_c2(True, False) == "REGIME-KANDIDAAT"
+    assert verdict_c2(False, True) == "REGIME-KANDIDAAT (zwakker)" and verdict_c2(False, False) == "stoppen"
+
+
+def test_max_dd():
+    df = pd.DataFrame({"fill": [3, 1, 2, 4], "r": [-1.5, 1.0, -2.0, 1.0]})           # volgorde op fill: 1, −2, −1,5, 1
+    assert max_dd(df) == pytest.approx(3.5)
