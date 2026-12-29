@@ -1,0 +1,42 @@
+"""Gedeelde toets C/A/B (docs/onderzoek_werkwijze.md)."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from katsu.zoek import apply, greedy, holds_ab, holds_c, period_of, verdict
+
+
+def test_periodes():
+    p = period_of(["2015-03-01", "2025-06-01", "2026-10-09 23:45", "2026-10-10 00:00"])
+    assert p.tolist() == ["2010–2019", "2025", "2026", "vooruit"]
+    with pytest.raises(AssertionError):
+        period_of(["2022-01-03"])
+
+
+def test_gulzig_laat_slechtste_waarde_weg():
+    df = pd.DataFrame({"r": [1, 1, 1, -2, -2, 0.5], "f": ["a", "a", "a", "b", "b", "c"]})
+    sel, tried = greedy(df, ["f"], minn=3)
+    assert sel == {"f": ["a"]}                             # eerst 'b' weg (0,875), dan 'c' weg (1,0; 3 trades ≥ 3)
+    sel2, _ = greedy(df, ["f"], minn=4)
+    assert sel2 == {"f": ["a", "c"]} and len(apply(df, sel2)) == 4
+    sel3, _ = greedy(df, ["f"], minn=6)
+    assert sel3 == {}                                      # niets weg te laten
+    assert tried >= 3
+
+
+def test_lat_c():
+    ok = dict(n=60, m=0.10, t=2.5, mp=0.0)
+    assert holds_c(ok, dict(n=12, m=0.01))
+    assert not holds_c(ok, dict(n=12, m=-0.01))            # vooruit negatief
+    assert holds_c(ok, dict(n=0, m=float("nan")))          # geen vooruit-trades: geen veto
+    assert not holds_c(dict(n=49, m=0.10, t=2.5, mp=0.0), dict(n=0, m=float("nan")))
+    assert not holds_c(dict(n=60, m=0.10, t=2.5, mp=0.2), dict(n=0, m=float("nan")))   # niet beter dan placebo
+
+
+def test_lat_ab_en_oordeel():
+    ok = dict(n=120, m=0.06, t=2.1, mp=0.0)
+    assert holds_ab(ok, 100) and not holds_ab(ok, 50)      # 50-niveau = verkenning
+    assert verdict(True, True) == "STERKE KANDIDAAT"
+    assert verdict(True, False) == "REGIME-KANDIDAAT"
+    assert verdict(False, True).startswith("interessant")
+    assert verdict(False, False) == "stoppen"
