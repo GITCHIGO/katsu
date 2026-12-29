@@ -35,11 +35,12 @@ def tstat(r, fill_min) -> float:
 
 def stats(df: pd.DataFrame) -> dict:
     if not len(df):
-        return dict(n=0, m=float("nan"), t=float("nan"), mp=float("nan"), tot=0.0, zb=float("nan"))
+        return dict(n=0, m=float("nan"), t=float("nan"), mp=float("nan"), tot=0.0, zb=float("nan"), zb3=float("nan"))
     mp = pd.to_numeric(df["rp"], errors="coerce").mean() if "rp" in df else float("nan")
     r = df.r.to_numpy(float)
     zb = float((r.sum() - r.max()) / (len(r) - 1)) if len(r) > 1 else float("nan")   # gem. zonder de beste trade
-    return dict(n=len(df), m=float(r.mean()), t=tstat(r, df.fill), mp=float(mp), tot=float(r.sum()), zb=zb)
+    zb3 = float(np.sort(r)[:-3].mean()) if len(r) > 3 else float("nan")             # gem. zonder de 3 beste
+    return dict(n=len(df), m=float(r.mean()), t=tstat(r, df.fill), mp=float(mp), tot=float(r.sum()), zb=zb, zb3=zb3)
 
 
 def greedy(df: pd.DataFrame, feats, minn: int):
@@ -110,8 +111,8 @@ def run_abc(df: pd.DataFrame, feats) -> tuple[list[str], str, list[dict]]:
     runs = [("C", P("2025"), P("2026"), "2025 → 2026"),
             ("A", P("2025", "2026"), P("2010–2019"), "2025–26 → 2010–2019"),
             ("B", P("2010–2019"), P("2025", "2026"), "2010–2019 → 2025–26")]
-    L = ["| richting | min trades | filters | zoekperiode n · gem. R · t | controleperiode n · gem. R · t · placebo | "
-         "vooruit (vanaf 10 okt) n · gem. R | N | oordeel |", "|---|---|---|---|---|---|---|---|"]
+    L = ["| richting | min trades | filters | zoekperiode n · gem. R · t | controleperiode n · gem. R · t · placebo · "
+         "zonder beste | vooruit (vanaf 10 okt) n · gem. R · zonder beste | N | oordeel |", "|---|---|---|---|---|---|---|---|"]
     c_ok = ab_ok = False
     det = []
     for lab, S, C, name in runs:

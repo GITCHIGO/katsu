@@ -14,7 +14,7 @@ Per cel: trades · gem. R na kosten (tussen haakjes: gem. zonder de beste trade)
 
 ## De 9 zoektochten (EURUSD)
 
-| richting | min trades | filters | zoekperiode n · gem. R · t | controleperiode n · gem. R · t · placebo | vooruit (vanaf 10 okt) n · gem. R | N | oordeel |
+| richting | min trades | filters | zoekperiode n · gem. R · t | controleperiode n · gem. R · t · placebo · zonder beste | vooruit (vanaf 10 okt) n · gem. R · zonder beste | N | oordeel |
 |---|---|---|---|---|---|---|---|
 | C (2025 → 2026) | 300 | – | maar 224 trades | – | – | – | niet mogelijk |
 | C (2025 → 2026) | 100 | volatiliteit: hoog, laag; ar_atr: 0,25–0,4, 0,4–0,6, <0,25; uur_signaal: 07–08, 09–10, 13–14 | 100 · +0.502 · +1.05 | 72 · -0.133 · -0.47 · -0.705 · -0.272 | 24 · +2.370 · -0.430 (aanwijzing, < 30) | 231 | houdt geen stand |
