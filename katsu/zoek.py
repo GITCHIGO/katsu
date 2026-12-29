@@ -163,8 +163,13 @@ def verdict_c2(ok100: bool, ok50: bool) -> str:
 
 
 def run_c(df: pd.DataFrame, feats) -> tuple[list[str], str, list[dict]]:
-    """Zoeken op 2025 (≥ 100 of ≥ 50 trades), dezelfde combinatie meten op 2026 en op de vooruit-periode."""
+    """Zoeken op 2025 (≥ 100 of ≥ 50 trades), dezelfde combinatie meten op 2026 en op de vooruit-periode.
+    Pair ('markt') is altijd een gewoon filter in de zoektocht als er meer dan één pair is (besluit Gitchi 29 dec 2026):
+    de keuze valt alleen op 2025 en moet in 2026 standhouden."""
     df = df.copy()
+    feats = list(feats)
+    if "markt" in df and df["markt"].nunique() > 1 and "markt" not in feats:
+        feats = ["markt"] + feats
     df["periode"] = period_of(df.fill_time).to_numpy()
     S, T, V = (df[df.periode == p] for p in ("2025", "2026", "vooruit"))
     L = ["| niveau | filters | 2025: trades · totaal R · gem. R · winrate | 2026: trades · totaal R · gem. R · winrate · t · "
@@ -188,3 +193,20 @@ def run_c(df: pd.DataFrame, feats) -> tuple[list[str], str, list[dict]]:
                  f"{'houdt stand' if ok[minn] else 'houdt geen stand'} |")
         det.append(dict(minn=minn, sel=sel, zoek=sa, test=sb, vooruit=sv, N=tried, ok=ok[minn], dd=max_dd(b)))
     return L, verdict_c2(ok.get(100, False), ok.get(50, False)), det
+
+
+def per_pair(df: pd.DataFrame, periods=("2025", "2026", "vooruit")) -> list[str]:
+    """Tabel per pair: trades · gem. R · totaal R per periode. Onder 30 trades: alleen een aanwijzing (*)."""
+    df = df.copy()
+    df["periode"] = period_of(df.fill_time).to_numpy()
+    L = ["| pair | " + " | ".join(f"{p}: trades · gem. R · totaal R" for p in periods) + " |",
+         "|---|" + "---|" * len(periods)]
+    for m in sorted(df["markt"].unique()):
+        cells = []
+        for p in periods:
+            x = df[(df.markt == m) & (df.periode == p)]
+            cells.append(f"{len(x)} · {x.r.mean():+.3f} · {x.r.sum():+.1f}" + (" *" if len(x) < 30 else "") if len(x) else "–")
+        L.append(f"| {m} | " + " | ".join(cells) + " |")
+    L.append("")
+    L.append("\\* onder 30 trades: alleen een aanwijzing.")
+    return L

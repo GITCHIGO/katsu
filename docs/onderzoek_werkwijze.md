@@ -22,6 +22,14 @@ kan vervangen. Of een setup in 2010–2019 werkte, is geen eis meer. De bescherm
 ## 2. Twee niveaus (trades per jaar in het zoekjaar 2025)
 Combinaties met **100+** en met **50+** trades in 2025. Beide worden gezocht en gerapporteerd.
 
+## 2b. Per pair (besluit Gitchi, 29 dec 2026)
+- Elk rapport toont de resultaten per pair (EURUSD, GBPUSD, XAUUSD) voor 2025, 2026 en de vooruit-periode: trades,
+  gem. R en totaal R. Dat gebeurt zowel zonder filters als voor de gevonden combinatie van elk niveau.
+- **Pair is een gewoon filter in de zoektocht.** Het wordt automatisch toegevoegd als de strategie meer dan één
+  pair heeft. De keuze voor een pair valt dus alleen op 2025 en moet in 2026 standhouden op dezelfde lat.
+  Kiezen op basis van 2026 is niet toegestaan.
+- Onder 30 trades per pair is het alleen een aanwijzing (gemarkeerd met *).
+
 ## 3. Per niveau
 - totaal R in 2025 en in 2026;
 - trades;
