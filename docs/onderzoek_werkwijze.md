@@ -14,7 +14,8 @@ kan vervangen. Of een setup in 2010–2019 werkte, is geen eis meer. De bescherm
 ## 1. Alleen lus C
 - Zoek de beste filtercombinatie op **2025**. Meet exact dezelfde combinatie op **2026** (1 jan – 9 okt 2026).
 - Toon de **vooruit-periode** vanaf 10 okt 2026 apart: dezelfde combinatie, niet op gezocht.
-  - De candles komen uit de live-candles van het VPS (`katsu-data/bars`, uit de git-geschiedenis).
+  - De candles komen uit de live-candles van het VPS (`katsu-data/bars`, uit de git-geschiedenis), samengevoegd
+    met `python -m scripts.lus_c_data <katsu-data> <map met *_M15_full.pkl>`.
   - Gecontroleerd op 29 dec 2026: waar ze overlappen met de historische export, zijn prijs en spread exact gelijk.
 - 2010–2019 vervalt. **2020–2024 blijft dicht.**
 - Zoeken gebeurt gulzig: telkens de kenmerkwaarde weglaten die het gem. R het meest verhoogt.
