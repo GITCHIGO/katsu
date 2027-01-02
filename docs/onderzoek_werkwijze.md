@@ -70,6 +70,12 @@ Een kandidaat gaat nooit direct live:
 - de tabel met de 2 niveaus en de kolommen uit §3;
 - wat opvalt;
 - een conclusie met het oordeel.
+- **trade-uitsplitsing** (besluit Gitchi, 2 jan 2027): elke nieuwe strategie krijgt ook het detail uit
+  `scripts/trade_rapport.py` (richting, pair, weekdag, uur NY, sessie, maand, houdduur, uitstap en de eigen kenmerken
+  van de strategie; per periode trades · gem. R; labels helpt/schaadt/positief = in elke periode met ≥ 30 trades,
+  minstens 2 periodes). De strategie wordt daarvoor toegevoegd aan `loaders()` en het grote rapport
+  (`KATSU_trade_analyse_alle_strategieen.md`) wordt opnieuw gemaakt; de lessen staan in `docs/trade_lessen.md`.
+  Houdduur en uitstap zijn uitkomsten, geen filters.
 
 ## 7. Let op
 - **Meervoudig testen.** Elke strategie krijgt 2 kansen op t ≥ 2. Hoe meer strategieën er getest worden, hoe groter
