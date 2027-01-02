@@ -76,6 +76,11 @@ Een kandidaat gaat nooit direct live:
   minstens 2 periodes). De strategie wordt daarvoor toegevoegd aan `loaders()` en het grote rapport
   (`KATSU_trade_analyse_alle_strategieen.md`) wordt opnieuw gemaakt; de lessen staan in `docs/trade_lessen.md`.
   Houdduur en uitstap zijn uitkomsten, geen filters.
+- **combinatie-check** (besluit Gitchi, 2 jan 2027): elke strategie gaat ook door `scripts/combi_run.py`: dezelfde
+  instappen met een TP/SL-raster (SL 1× / 1,5×, TP 1 / 1,5 / 2 / 3R of geen TP) en extra filters (D1-trend
+  mee/tegen/neutraal, volatiliteit, sessie, uur NY, weekdag, pair + eigen kenmerken). Officieel: beste variant + filters
+  gekozen op 2025, gemeten op 2026 en vooruit (zelfde lat). Ter info, duidelijk gemarkeerd: de beste combinatie op alle
+  data samen (niet te vertrouwen). De strategie wordt daarvoor toegevoegd aan `strategies()` in dat script.
 
 ## 7. Let op
 - **Meervoudig testen.** Elke strategie krijgt 2 kansen op t ≥ 2. Hoe meer strategieën er getest worden, hoe groter
