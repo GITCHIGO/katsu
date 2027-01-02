@@ -11,6 +11,8 @@ geen bewezen filter.
   en +0,32R.
 - **Gevolg:** elke zoektocht op 2025 koos "alleen long", en bij SAR, CCI, ATR-uitbraak, Williams en Asian-fade viel
   dat weg in 2026 of in de vooruit-periode.
+- **Ronde 7 (2 jan 2027) bevestigt dit:** in de vooruit-periode verliezen de longs van alle drie de specs (−0,25 tot
+  −0,29R) en winnen de shorts (+0,14 tot +0,32R).
 - **Test #1 is de enige die in beide richtingen én in beide jaren positief is** (long +0,21/+0,31R, short
   +0,19/+0,24R). Een goede bouwsteen werkt in beide richtingen.
 
@@ -19,6 +21,8 @@ geen bewezen filter.
 - **ATR-uitbraak:** een spread van meer dan 0,05R bij de instap schaadt, met −0,38R.
 - **Asian-fade:** vóór kosten +0,18R, na kosten negatief.
 - **Vuistregel:** een SL van minstens ±0,15–0,2 × ATR D1. Of: kosten onder ±0,05R per trade.
+- **Ronde 7:** met een minimum van 20 pips wordt 83–100% van de FX-trades op M15 verbreed. De "structurele" SL
+  bepaalt daar dus niet meer waar de stop ligt; de instap en het minimum doen dat.
 
 ### 3. Gedrag: trendstrategieën leven van een paar lange winnaars; snelle omkeringen zijn het verlies
 - **SAR, CCI en Williams:** trades die langer dan 1–3 dagen openstaan, leveren de winst (CCI > 3 d: +2,9 / +2,4 /

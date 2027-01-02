@@ -144,6 +144,14 @@ def loaders(D):
         x = x.assign(exit_time=x.fill_time, geen_exit=True)          # de historiek bewaart geen uitstaptijd
         return x.assign(r=x.r_echt, uitstap=x.uitkomst), []
 
+    def r7(spec):
+        feats = {"7.1": ["impuls", "ob_h1", "overlap", "ob_leeftijd", "fvg_atr", "verbreed", "sl_d1", "ob_pos", "test1"],
+                 "7.2": ["pos_pct", "range_d1", "range_leeftijd", "fvg_atr", "tp_begrensd", "verbreed", "eq_aanrakingen",
+                         "jongste_swing", "test1"],
+                 "7.3": ["sweep_diepte", "sweep_tot_breuk", "breuk_body", "swing_hoogte_d1", "overlap_breaker", "verbreed",
+                         "sl_d1", "onder_gisteren", "test1"]}[spec]
+        return lambda: (L(D / f"ronde7/{spec}_trades.csv"), feats)
+
     return [
         ("H-A v0.1 · Donchian-trendvolgen D1", "alle pairs", ha),
         ("H-C v0.1 · Test #1 + 60-daags trendfilter", "alle pairs", hc),
@@ -160,6 +168,8 @@ def loaders(D):
         ("CCI-momentum 20/±100 · H1", "alle pairs", h1("cci", ["helling", "vorige_swing", "afstand_sma", "bars_sinds",
                                                              "vorige_trade", "ema200", "atr_ratio", "uur_signaal"])),
         ("ATR-volatiliteitsuitbraak · M15", "alle pairs", atrb),
+        *[(f"Ronde 7.{k} · {nm}", "alle pairs", r7(f"7.{k}")) for k, nm in
+          ((1, "order block H1 + FVG M15"), (2, "premium/discount H4 + FVG M15"), (3, "unicorn (breaker + FVG) M15"))],
         ("Test #1 (FVG) · referentie, backtest-historiek", "alle pairs", t1),
     ]
 
